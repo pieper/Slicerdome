@@ -70,9 +70,9 @@ needs SlicerWeb to accept commands by message).
 
 ## What it costs
 
-The toolbar shows what this browser tab has spent so far as the fewest US bills and coins that
-make it up, coins at their real relative sizes and a part of a penny as a pie (hover for the
-amount, each model and the current chat), and each answer ends with the cost of that request. Claude costs are estimated from list
+The toolbar shows what this browser tab has spent so far in dollars, beside the fewest US bills and
+coins that make it up, coins at their real relative sizes and a part of a penny as a pie (hover for
+each model and the current chat), and each answer ends with the cost of that request. Claude costs are estimated from list
 prices; OpenRouter reports what it charged. **Cost limit** in Settings (default $0.50) stops a
 request once it has cost that much.
 
@@ -92,7 +92,9 @@ cost. Picking a model switches the chat to it through OpenRouter.
 data tasks, 12 or 25 steps): tasks passed, cost, time and steps per task, failed tool calls, and what the whole
 test cost and took. Sort the table by any column, or switch to a chart of any two of these, for
 example tasks passed against cost per task, with a line through the models that no other model
-beats on both. Click a model or a point for its task-by-task dashboard. The results were measured on
+beats on both. Click a model or a point for its task-by-task dashboard, and **Use** to chat with it
+(Claude models through your Anthropic key if there is one, the others through OpenRouter; without
+the key a model needs, it says which and opens Settings). The results were measured on
 2026-11-13 and 14 with [SKILL.md](SKILL.md) in the instructions.
 
 Claude models can also be used directly with an Anthropic key (Settings → Claude). Other

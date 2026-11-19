@@ -107,7 +107,21 @@ function runSection(run, sets, open) {
 }
 
 /** Show one model's runs. focus: "basic:12", "hard:12", … opens that group's runs. */
-export function openScoreDashboard({ id, name, entry, sets, focus }) {
+export function openScoreDashboard({ id, name, entry, sets, focus, action }) {
+  // action (optional): a button beside Close, {label, title, primary, disabled, onClick}; the
+  // dashboard closes first.
+  const act = $("sdAction");
+  act.hidden = !action;
+  if (action) {
+    act.textContent = action.label;
+    act.title = action.title ?? "";
+    act.className = action.primary ? "primary" : "";
+    act.disabled = !!action.disabled;
+    act.onclick = () => {
+      $("scoreDialog").close();
+      action.onClick();
+    };
+  }
   const runs = (entry?.runs ?? []).map((r, i) => ({ ...r, _key: String(i) }));
   $("sdTitle").textContent = name ? `${name} on Slicer tasks` : `${id} on Slicer tasks`;
   const total = runs.reduce((a, r) => a + r.cost, 0);

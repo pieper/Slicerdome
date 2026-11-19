@@ -16,6 +16,8 @@ export const CLAUDE_MODELS = [
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (cheapest)", price: { in: 0.1, out: 0.5, read: 0.01, write: 0.125, longAbove: 100_000, longFactor: 5 } },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5 (most capable)", price: { in: 4, out: 20, read: 0.2, write: 5 } },
 ];
+/** The model a new chat starts with: Haiku passed nearly as many of the benchmark tasks as Sonnet at about a tenth of the cost. */
+export const DEFAULT_CLAUDE_MODEL = "claude-haiku-5-5";
 
 /** What a reply cost, from its usage, in US$ (an estimate from list prices). */
 export function costOf(model, u) {

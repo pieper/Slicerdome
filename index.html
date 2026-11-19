@@ -31,6 +31,7 @@
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   button:disabled { opacity: .5; cursor: default; }
   #status { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 8em; text-align: right; }
+  #spendAmount { font-variant-numeric: tabular-nums; color: var(--muted); }
   #spend { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--line); border-radius: 12px; cursor: help; }
   #dropZone { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: flex; align-items: center; justify-content: center;
     background: color-mix(in srgb, var(--accent) 14%, transparent); border: 3px dashed var(--accent); }
@@ -140,6 +141,11 @@
   .bn-table td.best { font-weight: 700; }
   .bn-model { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-align: left; }
   .bn-sub { color: var(--muted); font-size: 12px; }
+  .bn-table td:last-child button { padding: 3px 10px; }
+  .bn-table button.bn-needs { color: var(--muted); border-style: dashed; }
+  .bn-notice { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin: 0 0 8px; padding: 8px 10px;
+    border-radius: 6px; background: var(--warn-bg); color: var(--warn-ink); }
+  .bn-notice[hidden] { display: none; }
   .bn-meter { display: inline-block; width: 56px; height: 6px; border-radius: 3px; background: var(--meter-track); vertical-align: middle; margin-left: 8px; overflow: hidden; }
   .bn-meter > span { display: block; height: 100%; background: var(--series-1); border-radius: 3px; }
   #bnChart { position: relative; }
@@ -180,7 +186,7 @@
   <button id="bench" title="Scores, time, steps and cost of the models tested on Slicer tasks">Benchmarks</button>
   <button id="settings">Settings</button>
   <span id="status">Starting…</span>
-  <span id="spend" role="img" aria-label="Spent this session: $0" title="Money spent on model calls since this tab was opened"><us-cash id="spendCash" size="22" amount="0"></us-cash><span id="spendMore" hidden>+</span></span>
+  <span id="spend" role="img" aria-label="Spent this session: $0" title="Money spent on model calls since this tab was opened"><us-cash id="spendCash" size="22" amount="0"></us-cash><span id="spendAmount">$0.00</span></span>
 </header>
 <main>
   <section id="chat">
@@ -288,7 +294,7 @@
   <form method="dialog">
     <h2 id="sdTitle">Slicer tasks</h2>
     <div id="sdBody"></div>
-    <div class="buttons"><button value="close">Close</button></div>
+    <div class="buttons"><button type="button" id="sdAction" hidden></button><button value="close">Close</button></div>
   </form>
 </dialog>
 
@@ -308,6 +314,7 @@
         <label>against <select id="bnX"></select></label>
       </span>
     </div>
+    <div id="bnNotice" class="bn-notice" role="status" hidden></div>
     <div id="bnTable"></div>
     <div id="bnChart" hidden></div>
     <p class="help">Costs are what OpenRouter charged; for Claude through Anthropic's API they are estimated from Anthropic's prices for

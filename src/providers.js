@@ -16,7 +16,7 @@ export const REMOTE_PRESETS = {
   openrouter: {
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    model: "qwen/qwen3.5-9b",
+    model: "deepseek/deepseek-v4.1-flash", // 10/10 easy and 20/23 hard tasks for about $0.003 a task
     keyHelp: "Create a key at openrouter.ai/settings/keys (set a credit limit on it), or use Sign in.",
   },
   jetstream2: {

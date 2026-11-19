@@ -4,7 +4,7 @@
 // origin> (default ./slicerweb/), provider=local:<model id> | remote:<preset id> | claude:<model id>.
 
 import { Agent, INSTRUCTIONS } from "./agent.js";
-import { CLAUDE_MODELS, ClaudeProvider } from "./claude.js";
+import { CLAUDE_MODELS, ClaudeProvider, DEFAULT_CLAUDE_MODEL } from "./claude.js";
 import { hasWebGPU, LOCAL_MODELS } from "./local-llm.js";
 import { HELP } from "./help.js";
 import { openModelPicker } from "./models.js";
@@ -47,7 +47,7 @@ function loadSettings() {
 }
 /** With no model chosen: Claude when there is an Anthropic key, else OpenRouter when there is a key for it. */
 function defaultProvider(s) {
-  return !s.claude.apiKey && s.remote.openrouter?.apiKey ? "remote:openrouter" : `claude:${CLAUDE_MODELS[0].id}`;
+  return !s.claude.apiKey && s.remote.openrouter?.apiKey ? "remote:openrouter" : `claude:${DEFAULT_CLAUDE_MODEL}`;
 }
 function saveSettings() {
   try {
@@ -185,7 +185,32 @@ async function ensureLoaded(p) {
 
 const slicer = new SlicerBridge($("slicer"));
 $("slicer").src = SLICERWEB_URL;
-$("slicer").addEventListener("load", () => slicer.reset());
+collapsePanels();
+$("slicer").addEventListener("load", () => {
+  slicer.reset();
+  collapsePanels(); // a new document each time the frame loads
+});
+
+/**
+ * SlicerWeb opens with its Data panel and module panel beside the views; start with both collapsed
+ * so the four views have the room. Its own arrows at the sides open them again.
+ */
+function collapsePanels() {
+  const t0 = Date.now();
+  const tick = () => {
+    let store = null;
+    try {
+      store = $("slicer").contentWindow?.slicerWeb?.store;
+    } catch {} // a SlicerWeb from another origin: its panels stay as they are
+    if (store) {
+      store.leftPanelOpen = false;
+      store.rightPanelOpen = false;
+    } else if (Date.now() - t0 < 60000) {
+      setTimeout(tick, 100);
+    }
+  };
+  tick();
+}
 
 let bundle = null;
 const bundleReady = (async () => {
@@ -254,7 +279,7 @@ function showSpend() {
   const el = $("spend");
   // The toolbar shows the amount as the fewest US bills and coins (a part of a penny as a pie).
   $("spendCash").amount = spend.session;
-  $("spendMore").hidden = !spend.unknown;
+  $("spendAmount").textContent = `${spend.session ? money(spend.session) : "$0.00"}${spend.unknown ? "+" : ""}`;
   const total = `Spent this session: ${money(spend.session)}${spend.unknown ? "+" : ""}` +
     (spend.session > 0 ? ` (${describe(breakdown(spend.session))})` : "");
   el.setAttribute("aria-label", total);
@@ -416,7 +441,7 @@ function welcomeHtml() {
         OpenRouter also has a sign-in button that makes a key for you. Give the key a low spending limit: in our tests a
         task cost about a tenth of a cent with Claude Haiku and a few cents with the largest models.</p>`;
   return `${intro}${main}
-    <p>Keys stay in this browser. What you spend shows at the top right in coins and bills, and <b>Benchmarks</b> compares
+    <p>Keys stay in this browser. What you spend shows at the top right, in coins and bills and in dollars, and <b>Benchmarks</b> compares
       the models tested on Slicer tasks.</p>
     <div class="buttons"><button type="button" data-w="settings"${canAnswer() ? "" : ' class="primary"'}>Settings</button><button type="button" data-w="bench">Benchmarks</button><button type="button" data-w="close"${canAnswer() ? ' class="primary"' : ""}>Got it</button></div>`;
 }
@@ -434,7 +459,7 @@ function showWelcome({ refresh = false } = {}) {
     $("log").scrollTop = 0; // a small screen starts at the note's title
   }
   el.querySelector("[data-w=settings]").onclick = () => $("settings").onclick();
-  el.querySelector("[data-w=bench]").onclick = () => openBenchmarks();
+  el.querySelector("[data-w=bench]").onclick = () => showBenchmarks();
   el.querySelector("[data-w=close]").onclick = () => {
     settings.welcomed = true;
     saveSettings();
@@ -485,7 +510,7 @@ $("claudeTest").onclick = async () => {
   const out = $("claudeTestResult");
   out.textContent = "Checking…";
   try {
-    const p = new ClaudeProvider(CLAUDE_MODELS[0].id, { ...settings.claude, apiKey: $("claudeKey").value.trim() });
+    const p = new ClaudeProvider(DEFAULT_CLAUDE_MODEL, { ...settings.claude, apiKey: $("claudeKey").value.trim() });
     const ids = await p.testKey();
     const ours = CLAUDE_MODELS.filter((m) => ids.includes(m.id)).map((m) => m.label.replace(/ \(.*\)$/, ""));
     out.textContent = `The key works. ${ours.length ? `Models: ${ours.join(", ")}.` : `None of this page's models are listed for it (${ids.length} others are).`}`;
@@ -522,7 +547,7 @@ $("settingsDialog").addEventListener("close", () => {
   // Mutate in place: Claude providers hold a reference to this object.
   Object.assign(settings.claude, { apiKey: $("claudeKey").value.trim(), effort: $("claudeEffort").value });
   settings.costLimit = Math.max(0, Number($("costLimit").value) || 0);
-  if (!hadKey && settings.claude.apiKey && !settings.provider.startsWith("claude:")) settings.provider = `claude:${CLAUDE_MODELS[0].id}`;
+  if (!hadKey && settings.claude.apiKey && !settings.provider.startsWith("claude:")) settings.provider = `claude:${DEFAULT_CLAUDE_MODEL}`;
   settings.thinking = $("thinking").checked;
   settings.maxSteps = Math.max(1, Math.min(40, Number($("maxSteps").value) || 12));
   settings.assist = $("assist").value;
@@ -612,22 +637,63 @@ $("provider").onchange = () => {
   updateProviderUi();
   showWelcome({ refresh: true });
 };
+/** Chat with an OpenRouter model. Like choosing in the menu: a fresh context; the chat log stays. */
+function useOpenRouterModel(id) {
+  settings.remote.openrouter.model = id;
+  settings.provider = "remote:openrouter";
+  saveSettings();
+  for (const [value, p] of providers) if (!p.local && !(p instanceof ClaudeProvider)) providers.delete(value);
+  if (running) running.controller.abort();
+  agent = null;
+  providerOptions();
+  updateProviderUi();
+  showWelcome({ refresh: true });
+}
+
 $("models").onclick = () => openModelPicker({
   current: settings.provider === "remote:openrouter" ? settings.remote.openrouter.model : null,
   onPick: (id) => {
-    // Like choosing in the menu: the new model starts a fresh context; the chat log stays.
-    settings.remote.openrouter.model = id;
-    settings.provider = "remote:openrouter";
-    saveSettings();
-    for (const [value, p] of providers) if (!p.local && !(p instanceof ClaudeProvider)) providers.delete(value);
-    if (running) running.controller.abort();
-    agent = null;
-    providerOptions();
-    updateProviderUi();
+    useOpenRouterModel(id);
     if (!settings.remote.openrouter.apiKey) addEl("error", "Add your OpenRouter API key in Settings to use this model.");
   },
 });
-$("bench").onclick = () => openBenchmarks();
+
+// The Benchmarks dialog lists models by their OpenRouter ids. Claude models go through the
+// Anthropic key when there is one (as they were tested), else through OpenRouter.
+const benchChat = {
+  /** The model answering now, or null when none can (no key yet) or it is not on OpenRouter. */
+  current() {
+    if (!canAnswer()) return null;
+    const [kind, id] = settings.provider.split(/:(.*)/s);
+    if (kind === "claude") return `anthropic/${id.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`;
+    return kind === "remote" && id === "openrouter" ? settings.remote.openrouter.model : null;
+  },
+  /** How the chat would reach a model: {via, use(name)}, or {missing: the key it needs}. */
+  route(id) {
+    const claude = /^anthropic\/(claude-.+)$/.exec(id)?.[1].replace(/\./g, "-");
+    const direct = !!claude && CLAUDE_MODELS.some((m) => m.id === claude);
+    const done = (name, via) => addEl("assistant", `<div class="meta">Now chatting with <b>${escapeHtml(name)}</b>, through ${via}.</div>`);
+    if (direct && settings.claude.apiKey) {
+      return {
+        via: "your Anthropic key",
+        use: (name) => {
+          $("provider").value = `claude:${claude}`;
+          $("provider").onchange();
+          done(name, "your Anthropic key");
+        },
+      };
+    }
+    if (settings.remote.openrouter.apiKey) return { via: "OpenRouter", use: (name) => (useOpenRouterModel(id), done(name, "OpenRouter")) };
+    return { missing: direct ? "an Anthropic or OpenRouter API key" : "an OpenRouter API key" };
+  },
+  /** Open Settings over the dialog; then() once it closes. */
+  openSettings(then) {
+    $("settingsDialog").addEventListener("close", () => then(), { once: true });
+    $("settings").onclick();
+  },
+};
+const showBenchmarks = () => openBenchmarks({ chat: benchChat });
+$("bench").onclick = showBenchmarks;
 $("load").onclick = () => ensureLoaded(currentProvider()).catch((e) => addEl("error", escapeHtml(String(e.message ?? e))));
 $("send").onclick = () => send();
 $("stop").onclick = () => running?.controller.abort();

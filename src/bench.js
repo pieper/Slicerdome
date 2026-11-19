@@ -1,6 +1,7 @@
 // The Benchmarks dialog: every model this page's evaluation has run (bench/scores.json), as a
 // table that sorts by any column and as a chart of any two measures, such as cost per task against
-// tasks passed. Clicking a model opens its dashboard of the tasks it passed and failed.
+// tasks passed. Clicking a model opens its dashboard of the tasks it passed and failed; Use (in the
+// table and the dashboard) switches the chat to it, or says which key it still needs.
 
 import { loadScores, openScoreDashboard, setOrder, summarize } from "./scores.js";
 
@@ -70,7 +71,23 @@ function compare(sort) {
 
 const runNote = (r) => r.runs.map((r) => `${r.date}, through ${r.via === "OpenRouter" ? "OpenRouter" : `the ${r.via}`}: ${r.passed}/${r.n}`).join("\n");
 
-function drawTable(box, rows) {
+/** What choosing a model would do: in use already, switch to it, or name the key it needs. */
+function useState(chat, r) {
+  if (!chat) return null;
+  if (r.id === chat.current()) return { label: "In use", primary: true, disabled: true, title: `The chat is using ${r.name}` };
+  const route = chat.route(r.id);
+  return route.missing
+    ? { label: "Needs key", needs: true, title: `${r.name} needs ${route.missing} in Settings` }
+    : { label: "Use", title: `Chat with ${r.name}, through ${route.via}` };
+}
+
+function useButton(r, s) {
+  if (!s) return "";
+  const cls = [s.primary && "primary", s.needs && "bn-needs"].filter(Boolean).join(" ");
+  return `<button type="button" data-use="${esc(r.id)}"${cls ? ` class="${cls}"` : ""}${s.disabled ? " disabled" : ""} title="${esc(s.title)}">${esc(s.label)}</button>`;
+}
+
+function drawTable(box, rows, chat) {
   const best = Object.fromEntries(COLUMNS.map((k) => {
     const m = METRICS[k];
     return [k, rows.reduce((b, r) => (b == null || isBetter(m, m.value(r.g), b) ? m.value(r.g) : b), null)];
@@ -90,11 +107,11 @@ function drawTable(box, rows) {
     }
     return `<td class="${top}">${esc(m.format(v))}</td>`;
   };
-  box.innerHTML = `<table class="bn-table"><thead><tr>${head("model", "Model")}${COLUMNS.map((k) => head(k, METRICS[k].label, METRICS[k].help)).join("")}</tr></thead>
+  box.innerHTML = `<table class="bn-table"><thead><tr>${head("model", "Model")}${COLUMNS.map((k) => head(k, METRICS[k].label, METRICS[k].help)).join("")}${chat ? "<th>Chat</th>" : ""}</tr></thead>
     <tbody>${rows.map((r) => `<tr>
       <td><button type="button" class="bn-model" data-open="${esc(r.id)}" title="See the tasks it passed and failed">${esc(r.name)}</button>
         <div class="bn-sub" title="${esc(runNote(r))}">${esc(r.maker)}${r.open ? " · open weights" : ""}${r.g.runs > 1 ? ` · ${r.g.runs} runs, averaged` : ""}</div></td>
-      ${COLUMNS.map((k) => cell(r, k)).join("")}</tr>`).join("")}</tbody></table>`;
+      ${COLUMNS.map((k) => cell(r, k)).join("")}${chat ? `<td>${useButton(r, useState(chat, r))}</td>` : ""}</tr>`).join("")}</tbody></table>`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -289,11 +306,17 @@ function tip(box, p, xm, ym) {
 
 // ---------------------------------------------------------------------------------------------
 
-/** Open the Benchmarks dialog. */
-export async function openBenchmarks({ scoresUrl = "./bench/scores.json" } = {}) {
+/**
+ * Open the Benchmarks dialog. chat (optional) lets it switch the chat's model:
+ *   current() the model id in use, or null; route(id) {via, use(name)} or {missing: "an … API key"};
+ *   openSettings(then) opens Settings and calls then() once it closes.
+ */
+export async function openBenchmarks({ scoresUrl = "./bench/scores.json", chat = null } = {}) {
   const dlg = $("benchDialog");
   const table = $("bnTable");
   const chart = $("bnChart");
+  const notice = $("bnNotice");
+  notice.hidden = true;
   dlg.showModal();
   let scores;
   try {
@@ -310,18 +333,40 @@ export async function openBenchmarks({ scoresUrl = "./bench/scores.json" } = {})
   $("bnX").value = state.x;
   $("bnY").value = state.y;
 
-  const open = (r) => openScoreDashboard({ id: r.id, name: `${r.maker}: ${r.name}`, entry: r.entry, sets: scores.sets, focus: state.test });
+  // Use: switch the chat and close; without the key it needs, say so here, with a way to add it.
+  const choose = (r) => {
+    const route = chat.route(r.id);
+    if (!route.missing) {
+      notice.hidden = true;
+      dlg.close();
+      route.use(r.name);
+      return;
+    }
+    notice.innerHTML = `<span>To chat with <b>${esc(r.name)}</b>, add ${esc(route.missing)} in Settings. Keys stay in this browser.</span>
+      <button type="button" class="primary">Open Settings</button>`;
+    notice.querySelector("button").onclick = () => chat.openSettings(() => {
+      if (!dlg.open) return;
+      if (chat.route(r.id).missing) draw(); // still no key: the notice stays
+      else choose(r); // the key was added for this model, so use it
+    });
+    notice.hidden = false;
+  };
+  const open = (r) => {
+    const s = useState(chat, r);
+    openScoreDashboard({ id: r.id, name: `${r.maker}: ${r.name}`, entry: r.entry, sets: scores.sets, focus: state.test,
+      action: s && { ...s, label: s.disabled || s.needs ? s.label : `Chat with ${r.name}`, onClick: () => choose(r) } });
+  };
   const draw = () => {
     const rows = rowsFor(scores, state.test);
     for (const b of dlg.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
     table.hidden = state.view !== "table";
     chart.hidden = state.view !== "chart";
     $("bnAxes").hidden = state.view !== "chart";
-    if (state.view === "table") drawTable(table, rows);
+    if (state.view === "table") drawTable(table, rows, chat);
     else drawChart(chart, rows, open);
     const others = Object.keys(scores.models ?? {}).length - rows.length;
     $("bnShown").textContent = `${rows.length} model${rows.length === 1 ? "" : "s"}${others ? ` (${others} more ran other tests)` : ""}. ` +
-      (state.view === "table" ? "Click a column to sort, a model for its tasks." : "Click a point for the model's tasks.");
+      (state.view === "table" ? `Click a column to sort, a model for its tasks${chat ? ", Use to chat with it" : ""}.` : "Click a point for the model's tasks.");
   };
   $("bnTest").onchange = () => { state.test = $("bnTest").value; draw(); };
   $("bnX").onchange = () => { state.x = $("bnX").value; draw(); };
@@ -333,6 +378,11 @@ export async function openBenchmarks({ scoresUrl = "./bench/scores.json" } = {})
       const first = s === "model" ? 1 : METRICS[s].better === "high" ? -1 : 1; // best first
       state.sort = { key: s, dir: state.sort.key === s ? -state.sort.dir : first };
       draw();
+      return;
+    }
+    const use = ev.target.closest("[data-use]")?.dataset.use;
+    if (use) {
+      choose(rowsFor(scores, state.test).find((r) => r.id === use));
       return;
     }
     const id = ev.target.closest("[data-open]")?.dataset.open;
