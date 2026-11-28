@@ -1,6 +1,6 @@
 // The chat page: wires the providers, the tools, the agent loop and SlicerWeb together.
 //
-// URL parameters: index=<static index URL> (default ./bundle), slicerweb=<SlicerWeb URL on this
+// URL parameters: index=<static index URL> (default the one slicer-skill publishes), slicerweb=<SlicerWeb URL on this
 // origin> (default ./slicerweb/), provider=local:<model id> | remote:<preset id> | claude:<model id>.
 
 import { Agent, INSTRUCTIONS } from "./agent.js";
@@ -19,7 +19,8 @@ defineUsCash(); // <us-cash> in the toolbar
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const INDEX_URL = new URL(params.get("index") || "./bundle", location.href).href;
+// The search index slicer-skill rebuilds daily; ?index= points elsewhere (e.g. /bundle on the dev server).
+const INDEX_URL = new URL(params.get("index") || "https://pieper.github.io/slicer-skill", location.href).href;
 const SLICERWEB_URL = params.get("slicerweb") || "./slicerweb/?layout=FourUp";
 const STORE = "slicerChat.settings";
 

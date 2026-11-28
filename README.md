@@ -105,11 +105,13 @@ Settings and chosen in the menu.
 
 ```sh
 git clone https://github.com/pieper/Slicerdome && cd Slicerdome
-gh release download index-2026-11-07 -R pieper/Slicerdome -p index-bundle.tar.gz
-mkdir bundle && tar -xzf index-bundle.tar.gz -C bundle
-node dev-server.mjs --bundle bundle
+node dev-server.mjs
 open http://localhost:8795/
 ```
+
+Search uses the index that [slicer-skill](https://github.com/pieper/slicer-skill) publishes daily
+at https://pieper.github.io/slicer-skill/. To use a local copy instead, run
+`node dev-server.mjs --bundle DIR` and open `http://localhost:8795/?index=/bundle`.
 
 The dev server serves the page and SlicerWeb from the same origin (SlicerWeb only lets pages of
 its own origin reach its Python): it fetches SlicerWeb from lassoan.github.io on first use and
@@ -411,5 +413,6 @@ Slicerdome is under the [Apache License 2.0](LICENSE).
 - The search index is built from [Slicer](https://github.com/Slicer/Slicer),
   [CTK](https://github.com/commontk/CTK), vtkAddon and SlicerExecutionModel sources and from the
   public [archive of the Slicer forum](https://github.com/pieper/slicer-discourse-archive). It is
-  published as a release asset of this repository; search results link back to the sources.
+  rebuilt daily by [slicer-skill](https://github.com/pieper/slicer-skill) and published on its
+  GitHub Pages site; search results link back to the sources.
 - The page loads the Anthropic TypeScript SDK, WebLLM and transformers.js from jsDelivr.
