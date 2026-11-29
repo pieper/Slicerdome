@@ -135,7 +135,7 @@ export class ClaudeProvider {
       // plus automatic caching of the growing conversation.
       system: [{ type: "text", text: instructions, cache_control: { type: "ephemeral" } }],
       cache_control: { type: "ephemeral" },
-      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters, eager_input_streaming: true })),
+      ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters, eager_input_streaming: true })) } : {}),
       thinking: { type: "adaptive", display: "summarized" },
       messages: toRequestMessages(messages),
     };

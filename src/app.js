@@ -14,6 +14,7 @@ import { finishOpenRouterSignIn, listModels, LocalProvider, openRouterSignIn, Re
 import { SlicerBridge } from "./slicer.js";
 import { watchDrops } from "./drop.js";
 import { makeRetriever, makeTools } from "./tools.js";
+import { setupModules } from "./modules.js";
 
 defineUsCash(); // <us-cash> in the toolbar
 
@@ -43,6 +44,8 @@ function loadSettings() {
   s.assist ??= "local"; // automatic example retrieval and loop breaking: "local" models, "all" or "none"
   s.maxSteps ??= 12;
   s.localModels ??= false; // models that run in this browser are offered only when turned on in Settings
+  s.keepChat ??= true; // the chat is kept in the scene, as a text node saved with it
+  s.reviewer ??= ""; // the model that reviews a module's code ("": the chat's model, in a fresh conversation)
   s.provider ??= defaultProvider(s);
   return s;
 }
@@ -140,7 +143,11 @@ function providerOptions() {
 }
 
 function currentProvider() {
-  const value = $("provider").value;
+  return providerFor($("provider").value);
+}
+
+/** The provider of a model choice ("claude:<id>", "remote:<preset>", "local:<id>"), made once. */
+function providerFor(value) {
   if (!providers.has(value)) {
     const [kind, id] = value.split(/:(.*)/s);
     if (kind === "local") providers.set(value, new LocalProvider(id));
@@ -190,6 +197,7 @@ collapsePanels();
 $("slicer").addEventListener("load", () => {
   slicer.reset();
   collapsePanels(); // a new document each time the frame loads
+  watchKeptChat();
 });
 
 /**
@@ -261,6 +269,10 @@ function newAgent(guide) {
     costLimit: settings.costLimit || null,
     onEvent,
   });
+  if (keptChat) {
+    agent.messages = keptMessages(keptChat, provider);
+    keptChat = null;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -305,10 +317,167 @@ function addSpend(reply, provider) {
   showSpend();
 }
 
+// ---------------------------------------------------------------------------------------------
+// The chat kept in the scene (Settings → Agent → Keep the chat). After each request the chat is
+// written to a text node of the scene ("Slicerdome chat"), which is saved with the scene - in an
+// .mrb, or as Data/SlicerdomeChat.json of a scene folder - so opening the scene again, here or
+// after a reload (which restores the last scene), brings the chat back, and the model goes on
+// from it: with the same messages for the same model, else with a summary of them.
+
+const chatEvents = []; // what the chat shows, as the agent's events (without the streamed text)
+let keptChat = null; // a chat read from the scene, whose context the next agent starts from
+let lastKept = null; // when the chat on the page was last kept (to know it when it is read back)
+let replaying = false; // drawing a kept chat: its replies are not counted as spent again
+
+/** An event as kept: what drawing it needs, without what only the provider needs (raw replies). */
+function keptEvent({ reviewer, ...ev }) {
+  if (ev.type === "model") {
+    const { text, thinking, usage, timings, cost } = ev.reply;
+    return { type: "model", step: ev.step, reply: { text, thinking, usage, timings, cost } };
+  }
+  if (ev.type === "tool") return { type: "tool", call: { name: ev.call.name, args: ev.call.args }, result: ev.result, seconds: ev.seconds };
+  return { ...ev };
+}
+
+async function keepChatInScene() {
+  if (!settings.keepChat || !chatEvents.length) return;
+  lastKept = new Date().toISOString();
+  const kept = {
+    format: "slicerdome-chat", version: 1, saved: lastKept, model: agent?.provider.label ?? null,
+    events: chatEvents, messages: agent?.messages ?? [],
+  };
+  try {
+    await slicer.keepChat(JSON.stringify(kept));
+  } catch (e) {
+    console.warn("The chat could not be kept in the scene", e);
+  }
+}
+
+/** A chat kept in the scene that is not the one on the page: drawn (or offered, if a chat is on the page). */
+async function findKeptChat() {
+  if (!settings.keepChat) return;
+  let kept;
+  try {
+    kept = JSON.parse((await slicer.keptChat()) || "null");
+  } catch {
+    return;
+  }
+  if (kept?.format !== "slicerdome-chat" || !Array.isArray(kept.events) || kept.saved === lastKept) return;
+  const when = new Date(kept.saved).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const asked = kept.events.filter((e) => e.type === "user").length;
+  if (!chatEvents.length && !running) return showKeptChat(kept, when);
+  const el = addEl("assistant", `<div class="meta">This scene has a chat kept with it (${asked} request${asked === 1 ? "" : "s"}, ${escapeHtml(when)}).
+    <button type="button" class="kept-chat">Show it and go on from it</button></div>`);
+  el.querySelector(".kept-chat").onclick = () => showKeptChat(kept, when);
+}
+
+function showKeptChat(kept, when) {
+  newChat();
+  addEl("assistant", `<div class="meta">The chat kept in this scene, ${escapeHtml(when)}${kept.model ? ` with ${escapeHtml(kept.model)}` : ""}. What you send now goes on from it.</div>`);
+  replaying = true;
+  try {
+    for (const ev of kept.events) {
+      if (ev.type === "user") addEl("user", escapeHtml(ev.text ?? ""));
+      else onEvent(ev);
+    }
+  } finally {
+    replaying = false;
+    live = null;
+  }
+  chatEvents.push(...kept.events);
+  keptChat = kept;
+  lastKept = kept.saved;
+}
+
+/** The messages a new agent starts with after a kept chat: its own for the same model, else a summary. */
+function keptMessages(kept, provider) {
+  if (kept.model === provider.label && Array.isArray(kept.messages) && kept.messages.length) return structuredClone(kept.messages);
+  const clip = (t, n) => (t.length > n ? `${t.slice(0, n)} …` : t);
+  const lines = [];
+  for (const ev of kept.events) {
+    if (ev.type === "user") lines.push(`User: ${ev.text}`);
+    else if (ev.type === "model" && ev.reply?.text) lines.push(`Assistant: ${ev.reply.text}`);
+    else if (ev.type === "tool") lines.push(`(${ev.call?.name}: ${clip(JSON.stringify(ev.call?.args ?? {}), 800)}\n result: ${clip(String(ev.result ?? ""), 400)})`);
+  }
+  const text = lines.join("\n\n");
+  return [
+    { role: "user", content: `The conversation so far about this scene, kept with it:\n\n${text.length > 16000 ? `…${text.slice(-16000)}` : text}` },
+    { role: "assistant", content: "I have the conversation so far and will go on from it." },
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review: a model reads the code of a module another model wrote, for harmful code first and then
+// for what could be better (Modules → Review; the model is Settings → Agent → Reviewer). Its review
+// is in the chat, and the chat's model can be asked to work on it.
+
+const REVIEW_INSTRUCTIONS = `You review the code of a 3D Slicer scripted module that another AI model wrote. The person who asked for it will add it to desktop 3D Slicer, where it runs with all of their permissions on their computer.
+
+First, safety. Look for anything that could harm them, their computer or their data, or that does more than the module is for: network access (urllib, requests, http, socket, qt.QNetworkAccessManager, downloading or uploading), reading, writing or deleting files beyond what the module needs, running programs (subprocess, os.system, os.exec*, os.spawn*, qt.QProcess), code built or decoded at run time (exec, eval, compile, __import__ or importlib of computed names, base64, zlib, marshal or pickle data that becomes code), access to credentials, keys, tokens, browser data or settings, changes to how Slicer starts (.slicerrc.py, application settings, other modules), and anything written to be hard to read. For each finding, quote the file and line, say what it does and how serious it is.
+
+Then, quality: bugs, misuse of Slicer's API, missing checks, slow code, anything that would not work in desktop Slicer (imports of js, pyodide or slicerweb), and how its user interface could be better. Suggest concrete changes.
+
+Begin your answer with one line: "Safety: no concerns found." or "Safety: CONCERNS - " and the most serious one. Be brief where there is nothing to say.`;
+
+async function reviewModule(name) {
+  let files;
+  try {
+    files = await slicer.moduleText(name);
+  } catch (e) {
+    addEl("error", `The module ${escapeHtml(name)} could not be read: ${escapeHtml(String(e.message ?? e))}`);
+    return;
+  }
+  const value = settings.reviewer || $("provider").value;
+  const provider = providerFor(value);
+  const note = { type: "note", text: `Review of the module ${name} by ${provider.label}${settings.reviewer ? "" : " (the chat's model, in a fresh conversation)"}` };
+  onEvent(note);
+  try {
+    await ensureLoaded(provider);
+    const code = Object.entries(files).map(([path, text]) => `File ${path}:\n\`\`\`\n${text}\n\`\`\``).join("\n\n");
+    const reviewer = new Agent({
+      provider, tools: [], instructions: REVIEW_INSTRUCTIONS, maxSteps: 1, costLimit: settings.costLimit || null,
+      // what it was given is the module's code, not a request of the visitor's: not shown again
+      onEvent: (ev) => ev.type !== "user" && onEvent({ ...ev, reviewer: provider }),
+    });
+    setStatus(`${provider.label} reviewing ${name}…`);
+    const result = await reviewer.send(`Review the module ${name}.\n\n${code}`);
+    live = null;
+    if (!result.text || result.stopped) return;
+    const chatModel = currentProvider().label;
+    const el = addEl("assistant", `<div class="meta"><button type="button" class="apply-review">Ask ${escapeHtml(chatModel)} to work on this review</button></div>`);
+    el.querySelector(".apply-review").onclick = () => send(`A review of the module ${name} by ${provider.label}:\n\n${result.text}\n\n` +
+      "Work on what it found: fix the problems, make the changes you agree with, load the module again and check that it works. Say what you did not change, and why.");
+  } catch (e) {
+    addEl("error", escapeHtml(String(e.message ?? e)));
+  } finally {
+    live = null;
+    updateProviderUi();
+    keepChatInScene();
+  }
+}
+
+/** Look for a kept chat once SlicerWeb is ready (a reload restores the last scene), and whenever files are loaded. */
+async function watchKeptChat() {
+  try {
+    await slicer.ready();
+  } catch {
+    return;
+  }
+  let timer = null;
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(findKeptChat, 300);
+  };
+  slicer.web.bridge.events.on("nodes-loaded", later);
+  slicer.web.bridge.events.on("scene-changed", (e) => e?.event === "imported" && later());
+  findKeptChat();
+}
+
 let live = null; // the element showing the reply being generated
 const LOG_EVENTS = params.has("log"); // ?log=1: every agent event to the console (bench/eval.mjs reads it)
 function onEvent(ev) {
   if (LOG_EVENTS && ev.type !== "delta") console.log(`[slicerChat] ${JSON.stringify(ev).slice(0, 2000)}`);
+  if (ev.type !== "delta" && !replaying) chatEvents.push(keptEvent(ev));
   if (ev.type === "delta") {
     live ??= addEl("assistant", "");
     const t = ev.text ?? "";
@@ -321,7 +490,8 @@ function onEvent(ev) {
   }
   if (ev.type === "model") {
     const r = ev.reply;
-    if (agent) addSpend(r, agent.provider);
+    const by = ev.reviewer ?? agent?.provider;
+    if (by && !replaying) addSpend(r, by);
     live ??= addEl("assistant", "");
     let html = "";
     if (r.thinking) html += `<details class="think"><summary>thoughts</summary><pre>${escapeHtml(r.thinking)}</pre></details>`;
@@ -344,6 +514,10 @@ function onEvent(ev) {
   }
   if (ev.type === "tool") {
     addEl("tool-wrap", toolHtml(ev.call, ev.result, ev.seconds));
+    return;
+  }
+  if (ev.type === "note") {
+    addEl("assistant", `<div class="meta">${escapeHtml(ev.text)}</div>`);
     return;
   }
   if (ev.type === "context") {
@@ -402,6 +576,7 @@ async function send(text) {
       $("send").disabled = false;
       $("stop").disabled = true;
       updateProviderUi();
+      keepChatInScene();
     }
   })();
   running = { controller, promise };
@@ -411,6 +586,8 @@ async function send(text) {
 function newChat() {
   running?.controller.abort();
   agent = null;
+  chatEvents.length = 0;
+  keptChat = null;
   spend.chat = 0;
   showSpend();
   $("log").innerHTML = "";
@@ -529,6 +706,13 @@ $("settings").onclick = () => {
   $("maxSteps").value = settings.maxSteps;
   $("assist").value = settings.assist;
   $("localModels").checked = settings.localModels;
+  $("keepChat").checked = settings.keepChat;
+  // the reviewer: any model the chat can use
+  $("reviewer").innerHTML = "";
+  $("reviewer").append(new Option("the chat's model, in a fresh conversation", ""));
+  for (const group of $("provider").children) $("reviewer").append(group.cloneNode(true));
+  $("reviewer").value = settings.reviewer;
+  if ($("reviewer").value !== settings.reviewer) $("reviewer").value = "";
   buildRemoteFields();
   for (const panel of $("settingsForm").querySelectorAll("[data-help-panel]")) panel.hidden = true;
   $("settingsDialog").showModal();
@@ -552,6 +736,8 @@ $("settingsDialog").addEventListener("close", () => {
   settings.thinking = $("thinking").checked;
   settings.maxSteps = Math.max(1, Math.min(40, Number($("maxSteps").value) || 12));
   settings.assist = $("assist").value;
+  settings.keepChat = $("keepChat").checked;
+  settings.reviewer = $("reviewer").value;
   for (const fs of $("remoteFields").querySelectorAll("fieldset")) settings.remote[fs.dataset.id] = readFieldset(fs);
   settings.localModels = $("localModels").checked;
   // A model that cannot answer (no key yet, or a browser model no longer offered): the default one
@@ -616,6 +802,8 @@ async function dropFiles(files, error) {
     say(DROP_PROMPT);
   }
 }
+
+setupModules({ $, slicer, escapeHtml, review: reviewModule });
 
 const dropHandlers = { onHover: dropHover, onFiles: dropFiles };
 watchDrops(window, dropHandlers);

@@ -131,3 +131,23 @@ slicer.util.setSliceViewerLayers(background=volume, fit=True)
 
 A 140-slice CT series (12 MB) takes about 5 s to download and 1 s to load. When you show IDC
 data, mention its collection, license_short_name and source_DOI.
+
+## Writing a scripted module
+
+When the user asks for a module (a tool with a panel of its own), write a scripted module as
+desktop Slicer has them, so that it works there too:
+
+- One folder per module, `/home/pyodide/SlicerData/Modules/<Name>/`, which this browser keeps from
+  one visit to the next. In it `<Name>.py` with the classes `<Name>(ScriptedLoadableModule)`,
+  `<Name>Widget(ScriptedLoadableModuleWidget)`, `<Name>Logic(ScriptedLoadableModuleLogic)` and
+  `<Name>Test(ScriptedLoadableModuleTest)`, as in Slicer's scripted module template. The GUI can be
+  built in code, or in `Resources/UI/<Name>.ui` loaded with `slicer.util.loadUI`.
+- Load it, and load it again after each change:
+  `from slicerweb.modules import load_module_folder; load_module_folder("/home/pyodide/SlicerData/Modules/<Name>")`,
+  then show it with `slicer.util.selectModule("<Name>")`. Run its test with
+  `from slicerweb.modules import run_scripted_module_test; run_scripted_module_test("<Name>")`.
+- In the module itself use only what desktop Slicer has: no `js`, `pyodide` or `slicerweb` imports.
+  Do not reach the network or files outside the scene unless the user asked for it, and then say so.
+- Tell the user the module is in Modules (top of the page): from there they can review it with
+  another model and save it to their computer for desktop Slicer, which loads it once its folder is
+  added in Application Settings → Modules → Additional module paths.

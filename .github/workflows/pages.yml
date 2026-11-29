@@ -1,7 +1,12 @@
 # Publish Slicerdome to GitHub Pages: the page from this repository, plus SlicerWeb, served from
-# the same origin so the page can reach its Python: an unmodified copy of its published build
-# (branch deploy/latest of lassoan/slicerweb-app), with its license. The search index is not
-# copied: the page reads the one slicer-skill publishes daily (https://pieper.github.io/slicer-skill).
+# the same origin so the page can reach its Python. The search index is not copied: the page reads
+# the one slicer-skill publishes daily (https://pieper.github.io/slicer-skill).
+#
+# SlicerWeb is built from our fork (SLICERWEB_REPOSITORY at SLICERWEB_REF) until its changes are in
+# SlicerWeb itself; SlicerWeb is moving to the Slicer organization, and then these name that
+# repository. Only the fork's web application and its Python are built here: the compiled part of
+# SlicerWeb - Pyodide, the wheels of VTK, ITK and Slicer, the extensions, the sample data - comes
+# from SlicerWeb's published site (SLICERWEB_SITE), which builds it.
 name: Publish to GitHub Pages
 
 on:
@@ -18,6 +23,12 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  SLICERWEB_REPOSITORY: pieper/SlicerWebFork
+  SLICERWEB_REF: slicerdome
+  SLICERWEB_SITE: lassoan/slicerweb-app
+  SLICERWEB_SITE_BRANCH: deploy/latest
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,13 +40,45 @@ jobs:
           mkdir _site
           cp -r index.html SKILL.md src static-index bench LICENSE README.md _site/
 
-      - name: SlicerWeb
+      - name: The compiled part of SlicerWeb, from its published site
         run: |
-          git clone --depth 1 --branch deploy/latest https://github.com/lassoan/slicerweb-app.git slicerweb
-          rm -rf slicerweb/.git
-          curl -fsSL https://raw.githubusercontent.com/lassoan/SlicerWeb/main/LICENSE -o slicerweb/SLICERWEB-LICENSE.txt
-          mv slicerweb _site/slicerweb
-          cat _site/slicerweb/build-info.json 2>/dev/null || true
+          git clone --depth 1 --branch "$SLICERWEB_SITE_BRANCH" "https://github.com/$SLICERWEB_SITE.git" runtime
+          rm -rf runtime/.git
+          cat runtime/wheels/build-info.json
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SLICERWEB_REPOSITORY }}
+          ref: ${{ env.SLICERWEB_REF }}
+          path: slicerweb-source
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: slicerweb-source/web/package-lock.json
+
+      - name: SlicerWeb, built from ${{ env.SLICERWEB_REPOSITORY }}
+        env:
+          SLICERWEB_WHEELS: ${{ github.workspace }}/runtime/wheels
+          SLICERWEB_EXTENSIONS: ${{ github.workspace }}/runtime/extensions
+          SLICERWEB_SAMPLE_DATA: ${{ github.workspace }}/runtime/sample-data
+          # No download proxy: the one of SlicerWeb's site serves only that site. Files of servers that
+          # refuse other sites cannot be fetched then (SlicerWeb says so), and the sample data is the
+          # site's own copy.
+          VITE_DOWNLOAD_PROXY: "0"
+        run: |
+          # its Python (the wheel of the published site holds the Python of when the runtime was built)
+          python3 slicerweb-source/scripts/make_python_wheel.py "$SLICERWEB_WHEELS"
+          cd slicerweb-source/web
+          npm ci
+          npx vite build --outDir "$GITHUB_WORKSPACE/_site/slicerweb" --emptyOutDir
+          # what the build copies is the top of each folder: the rest of the sample data and extensions too
+          cp -rn "$SLICERWEB_SAMPLE_DATA"/. "$GITHUB_WORKSPACE/_site/slicerweb/sample-data/"
+          cp -rn "$SLICERWEB_EXTENSIONS"/. "$GITHUB_WORKSPACE/_site/slicerweb/extensions/"
+          cp ../LICENSE "$GITHUB_WORKSPACE/_site/slicerweb/SLICERWEB-LICENSE.txt"
+          echo "SlicerWeb $SLICERWEB_REPOSITORY $(git -C .. rev-parse --short HEAD)"
+          du -sh "$GITHUB_WORKSPACE/_site" "$GITHUB_WORKSPACE/_site/slicerweb"
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

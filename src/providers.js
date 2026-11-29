@@ -195,7 +195,7 @@ export class RemoteProvider {
     const body = {
       model,
       messages: this.toChat(messages, tools, instructions),
-      tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })),
+      ...(tools.length ? { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
       stream: true,
       stream_options: { include_usage: true },
       max_tokens: maxTokens,

@@ -43,6 +43,23 @@ they are off unless turned on in Settings → **Models in this browser** (see be
   are sorted into series and each series becomes a volume named like desktop Slicer names it;
   the chat lists what was loaded. The files are copied into the browser's memory, not uploaded;
   what the model then sees of them is what it reads with its code.
+- **Scenes on your computer** (Chrome and Edge): SlicerWeb's Data panel opens an `.mrb` or a scene
+  folder from your disk and saves back to it, writing only what changed; Save scene also saves as a
+  new file or folder. The page remembers the place, and asks again for permission to write there
+  after a reload. Other browsers load with the file picker and save as a download.
+- **Modules**: ask the model for a scripted module and it writes one as desktop Slicer has them,
+  kept in this browser's storage (a folder each) and loaded into Slicer. **Modules** at the top
+  lists them: load, delete, open a module's folder from your computer, or save one to your
+  computer for desktop Slicer (Application Settings → Modules → Additional module paths). Saving
+  first warns that the code was written by a model and runs there with all of your permissions.
+  **Review** has another model (Settings → Agent → Reviewer) look for harmful code and suggest
+  improvements; the chat's model can then be asked to work on the review. Modules are not loaded
+  at startup, only when asked for.
+- **The chat is kept in the scene** (Settings → Agent → Keep the chat, on by default): after each
+  request it is written to a text node, "Slicerdome chat", which is saved with the scene (as
+  `Data/SlicerdomeChat.json` in an `.mrb` or a scene folder). Opening the scene again, or reloading
+  the page, brings the chat back, and the next request goes on from it: with the same messages for
+  the same model, else with a summary of them. Delete the node to save a scene without its chat.
 - **Python packages**: when the model's code imports a package that is not installed (or calls
   `slicer.util.pip_install`), the page installs it, from Pyodide's builds or as a pure-Python
   wheel from PyPI, and runs the code again. pandas, scipy, matplotlib, nibabel, pydicom, duckdb,
@@ -115,8 +132,11 @@ at https://pieper.github.io/slicer-skill/. To use a local copy instead, run
 
 The dev server serves the page and SlicerWeb from the same origin (SlicerWeb only lets pages of
 its own origin reach its Python): it fetches SlicerWeb from lassoan.github.io on first use and
-keeps a copy in `~/.cache/slicerdome`. The published site holds its own copy, added by
-`.github/workflows/pages.yml`.
+keeps a copy in `~/.cache/slicerdome` (`--slicerweb URL` takes it from elsewhere: a build of the
+fork, say). The published site holds its own build, made by `.github/workflows/pages.yml`: the web
+application and Python of our fork of SlicerWeb ([pieper/SlicerWebFork](https://github.com/pieper/SlicerWebFork),
+branch `slicerdome`) until its changes are in SlicerWeb, on the compiled part of SlicerWeb's
+published site.
 
 `?index=URL` points the page at another index, `?provider=claude:claude-haiku-5-5` or
 `?provider=remote:openrouter` preselects a model.
@@ -397,6 +417,10 @@ often served by several hosts at different quantizations; OpenRouter picks the h
   Slicer raises a Python exception instead. The instructions warn the model; the evaluation
   reopens the page when it happens.
 - No PHI screen yet: with a remote provider, prompts, code and tool output go to that provider.
+- What the page keeps in the browser - settings, keys, modules, the session - belongs to its
+  origin, and https://pieper.github.io is shared by every GitHub Pages site of that account: any
+  of them can read it. A site of its own (a custom domain) would make it Slicerdome's alone.
+- A module is reviewed on request, by one model; nothing reviews it automatically yet.
 - Everything loaded or downloaded is held in the browser's memory, so very large series or many
   of them can run it out; prefer small series from IDC.
 - The model cannot see the views yet (no screenshot tool).
@@ -408,7 +432,7 @@ Slicerdome is under the [Apache License 2.0](LICENSE).
 
 - [SlicerWeb](https://github.com/lassoan/SlicerWeb) is by Andras Lasso and contributors, under the
   [3D Slicer license](https://github.com/lassoan/SlicerWeb/blob/main/LICENSE). The published site
-  serves an unmodified copy of its [published build](https://github.com/lassoan/slicerweb-app)
+  serves a build of our fork of it on the compiled part of its [published build](https://github.com/lassoan/slicerweb-app)
   (with that license, at `slicerweb/SLICERWEB-LICENSE.txt`); this repository does not contain it.
 - The search index is built from [Slicer](https://github.com/Slicer/Slicer),
   [CTK](https://github.com/commontk/CTK), vtkAddon and SlicerExecutionModel sources and from the

@@ -193,6 +193,91 @@ def __agent_reset():
         if k not in __agent_baseline:
             del g[k]
 
+def __agent_chat_node():
+    # The chat kept in the scene: a text node marked as Slicerdome's.
+    import slicer
+    for node in slicer.util.getNodesByClass("vtkMRMLTextNode"):
+        if node.GetAttribute("Slicerdome.Chat"):
+            return node
+    return None
+
+def __agent_keep_chat(b64):
+    # A text node saved with the scene (in an .mrb or a scene folder: SlicerdomeChat.json), so that
+    # opening the scene again brings the chat back.
+    import base64, slicer
+    node = __agent_chat_node()
+    if node is None:
+        node = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLTextNode", "Slicerdome chat")
+        node.SetAttribute("Slicerdome.Chat", "1")
+        node.SetForceCreateStorageNode(slicer.vtkMRMLTextNode.CreateStorageNodeAlways)
+    if node.GetStorageNode() is None:
+        node.AddDefaultStorageNode()
+    storage = node.GetStorageNode()
+    if storage is not None and not storage.GetFileName():
+        storage.SetSupportedWriteFileExtensions(["json"])  # a JSON file in an .mrb too, which writes the default kind
+        storage.SetFileName("SlicerdomeChat.json")
+    node.SetText(base64.b64decode(b64).decode("utf-8"))
+
+def __agent_kept_chat():
+    import base64
+    node = __agent_chat_node()
+    text = node.GetText() if node is not None else ""
+    return base64.b64encode(text.encode("utf-8")).decode() if text else ""
+
+__agent_modules_root = "/home/pyodide/SlicerData/Modules"
+
+def __agent_modules():
+    # The modules kept in the browser's storage, a folder each: their files, and whether they are loaded.
+    import os, json, slicer
+    out = []
+    root = __agent_modules_root
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        folder = os.path.join(root, name)
+        if not os.path.isdir(folder):
+            continue
+        files = []
+        for d, dirs, names in os.walk(folder):
+            dirs[:] = [x for x in dirs if x != "__pycache__"]
+            for n in names:
+                p = os.path.join(d, n)
+                files.append([os.path.relpath(p, folder), os.path.getsize(p), os.path.getmtime(p)])
+        manager = slicer.app.moduleManager()
+        out.append({"name": name, "folder": folder, "files": sorted(files),
+                    "loaded": manager.module(name) is not None and getattr(manager.module(name), "path", "").startswith(folder + "/")})
+    return json.dumps(out)
+
+def __agent_module_text(name):
+    # The text files of a module (its code, its .ui, notes), as {path: text}, for a review.
+    import os, json
+    folder = os.path.join(__agent_modules_root, name)
+    texts = {}
+    for d, dirs, names in os.walk(folder):
+        dirs[:] = [x for x in dirs if x != "__pycache__"]
+        for n in sorted(names):
+            p = os.path.join(d, n)
+            if os.path.splitext(n)[1].lower() in (".py", ".ui", ".txt", ".md", ".json", ".cmake", ".xml", ".qss") or n == "CMakeLists.txt":
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    texts[os.path.relpath(p, folder)] = f.read()
+    return json.dumps(texts)
+
+def __agent_zip_module(name):
+    # The module's folder as a .zip (where the browser cannot write a folder), for a download.
+    import os, zipfile
+    folder = os.path.join(__agent_modules_root, name)
+    os.makedirs("/data/save", exist_ok=True)
+    path = f"/data/save/{name}.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for d, dirs, names in os.walk(folder):
+            dirs[:] = [x for x in dirs if x != "__pycache__"]
+            for n in names:
+                p = os.path.join(d, n)
+                z.write(p, os.path.join(name, os.path.relpath(p, folder)))
+    return path
+
+def __agent_delete_module(name):
+    import os, shutil
+    shutil.rmtree(os.path.join(__agent_modules_root, name), ignore_errors=True)
+
 import sys as __agent_sys
 __agent_baseline = set(__agent_sys.modules["__main__"].__dict__) | {"__agent_baseline", "__agent_sys"}
 `;
@@ -267,6 +352,8 @@ export class SlicerBridge {
 
   async runOnce(code) {
     const raw = await this.web.bridge.callYielding("evalPython", [`__agent_run(${JSON.stringify(b64encode(code))})`, "eval"]);
+    // what the code wrote to the browser's storage (a module's files, say) is kept for the next visit
+    this.web.persistFileSystem?.();
     const m = /^'?([A-Za-z0-9+/=]+)'?$/.exec(String(raw).trim());
     if (!m) throw new Error(`unexpected reply from SlicerWeb: ${String(raw).slice(0, 200)}`);
     return JSON.parse(b64decode(m[1]));
@@ -318,6 +405,91 @@ export class SlicerBridge {
     const raw = await this.web.bridge.callYielding("evalPython", ["__import__('base64').b64encode(__agent_scene().encode()).decode()", "eval"]);
     const m = /^'?([A-Za-z0-9+/=]*)'?$/.exec(String(raw).trim());
     return m ? b64decode(m[1]) : "";
+  }
+
+  /** Keep the chat in the scene (text, JSON): a text node that is saved with the scene. */
+  async keepChat(text) {
+    await this.ready();
+    await this.web.bridge.callYielding("evalPython", [`__agent_keep_chat(${JSON.stringify(b64encode(text))})`, "exec"]);
+  }
+
+  /** The chat kept in the scene, as the text it was kept as ("" when the scene has none). */
+  async keptChat() {
+    await this.ready();
+    const raw = await this.web.bridge.callYielding("evalPython", ["__agent_kept_chat()", "eval"]);
+    const m = /^'?([A-Za-z0-9+/=]*)'?$/.exec(String(raw ?? "").trim());
+    return m && m[1] ? b64decode(m[1]) : "";
+  }
+
+  // ------------------------------------------------------------------ modules kept in the browser
+  // Scripted modules the model (or the visitor) writes are kept in SlicerWeb's own storage, a folder
+  // each in /home/pyodide/SlicerData/Modules, from one visit to the next.
+
+  async python(expression) {
+    await this.ready();
+    const raw = await this.web.bridge.callYielding("evalPython", [`__import__('base64').b64encode((${expression}).encode()).decode()`, "eval"]);
+    const m = /^'?([A-Za-z0-9+/=]*)'?$/.exec(String(raw ?? "").trim());
+    return m ? b64decode(m[1]) : "";
+  }
+
+  /** [{name, folder, files: [[path, bytes, mtime]], loaded}] */
+  async modules() {
+    return JSON.parse((await this.python("__agent_modules()")) || "[]");
+  }
+
+  /** The text files of a module, {path: text}. */
+  async moduleText(name) {
+    return JSON.parse((await this.python(`__agent_module_text(${JSON.stringify(name)})`)) || "{}");
+  }
+
+  /** Load a module of the browser's storage (again, if it is loaded), and open it. */
+  async loadModule(name) {
+    await this.ready();
+    const names = await this.web.bridge.call("loadModuleFolder", [`/home/pyodide/SlicerData/Modules/${name}`]);
+    if (names?.length) this.web.store.activeModule = names.includes(name) ? name : names[0];
+    return names;
+  }
+
+  async deleteModule(name) {
+    await this.python(`__agent_delete_module(${JSON.stringify(name)}) or ""`);
+    this.web.persistFileSystem?.();
+  }
+
+  /** The module as a .zip download (for browsers that cannot write a folder). */
+  async downloadModule(name) {
+    const path = await this.python(`__agent_zip_module(${JSON.stringify(name)})`);
+    this.web.saveFileToDisk(path);
+  }
+
+  /** Copy a folder of the visitor's into the browser's storage as a module, and load it. */
+  async addModuleFolder(handle) {
+    await this.ready();
+    const folder = `/home/pyodide/SlicerData/Modules/${handle.name}`;
+    await this.python(`__import__('shutil').rmtree(${JSON.stringify(folder)}, ignore_errors=True) or ""`);
+    await this.web.local.readFolder(handle, folder);
+    this.web.persistFileSystem?.();
+    return this.loadModule(handle.name);
+  }
+
+  /** Copy files the visitor chose (a folder, from <input webkitdirectory>) into the browser's storage as a module, and load it. */
+  async addModuleFiles(files) {
+    await this.ready();
+    const name = (files[0]?.webkitRelativePath || "").split("/")[0];
+    if (!name) throw new Error("Choose the folder of a module.");
+    const FS = this.web.pyodide.FS;
+    for (const file of files) {
+      const path = `/home/pyodide/SlicerData/Modules/${file.webkitRelativePath}`;
+      FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+    }
+    this.web.persistFileSystem?.();
+    return this.loadModule(name);
+  }
+
+  /** Write a module into a folder of the visitor's: a folder of its name inside the one they chose. */
+  async saveModuleTo(name, parent) {
+    const target = await parent.getDirectoryHandle(name, { create: true });
+    return this.web.local.writeFolder(`/home/pyodide/SlicerData/Modules/${name}`, target);
   }
 
   /** Forget the helper, for example after the frame reloads. */

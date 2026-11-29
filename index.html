@@ -85,6 +85,14 @@
   .help-panel p { margin: 4px 0; }
   dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
   dialog .buttons .help { margin: 0 auto 0 0; align-self: center; }
+  .md-list { display: grid; gap: 6px; margin: 8px 0 12px; }
+  .md-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .md-row .md-name { font-weight: 600; }
+  .md-row .md-meta { color: var(--muted); font-size: 12px; margin-right: auto; }
+  .md-row .md-loaded { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+  .md-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .md-warning { border: 1px solid #c77; border-radius: 8px; padding: 8px 10px; margin: 0 0 12px; background: color-mix(in srgb, #c77 12%, transparent); font-size: 13px; }
+  .md-warning p { margin: 0 0 8px; }
   dialog a { color: var(--accent); }
   #modelsDialog { width: min(920px, calc(100vw - 32px)); }
   #mpSearch { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
@@ -184,6 +192,7 @@
   <button id="load" title="Download and start the local model">Load model</button>
   <button id="models" title="Find and pick a model from OpenRouter">Models</button>
   <button id="bench" title="Scores, time, steps and cost of the models tested on Slicer tasks">Benchmarks</button>
+  <button id="modules" title="Scripted modules kept in this browser: load them, have a model review them, save them to your computer">Modules</button>
   <button id="settings">Settings</button>
   <span id="status">Starting…</span>
   <span id="spend" role="img" aria-label="Spent this session: $0" title="Money spent on model calls since this tab was opened"><us-cash id="spendCash" size="22" amount="0"></us-cash><span id="spendAmount">$0.00</span></span>
@@ -231,6 +240,8 @@
       <label><span>Think first</span><span><input type="checkbox" id="thinking"> local models reason before each step (better, much slower)</span></label>
       <label><span>Max steps</span><input type="number" id="maxSteps" min="1" max="40"></label>
       <label><span>Cost limit</span><span><input type="number" id="costLimit" min="0" step="0.05" style="width: 6em"> US$ per request, for Claude and OpenRouter (0 = no limit)</span></label>
+      <label><span>Keep the chat</span><span><input type="checkbox" id="keepChat"> in the scene, as a text node saved with it, so opening the scene again brings the chat back</span></label>
+      <label><span>Reviewer</span><select id="reviewer" title="The model that reviews a module's code (Modules → Review)"></select></label>
       <label><span>Help</span><select id="assist">
         <option value="local">for local models: add examples, search errors, stop loops</option>
         <option value="all">for all models</option>
@@ -295,6 +306,24 @@
     <h2 id="sdTitle">Slicer tasks</h2>
     <div id="sdBody"></div>
     <div class="buttons"><button type="button" id="sdAction" hidden></button><button value="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="modulesDialog">
+  <form method="dialog">
+    <h2>Modules</h2>
+    <p class="help">Scripted modules kept in this browser: ones the model wrote (ask it for a module), or that you opened from your
+      computer. They work in desktop Slicer too: save one to your computer, then add its folder in Slicer's Application Settings →
+      Modules → Additional module paths.</p>
+    <div id="mdList" class="md-list"></div>
+    <div id="mdWarning" class="md-warning" role="alert" hidden>
+      <p><strong>This code was written by an AI model.</strong> In desktop Slicer a module runs with all of your permissions: code
+        that reads, changes, deletes or sends away your files would run too. Read it, or have another model look for such code
+        (Review), before you add it to Slicer.</p>
+      <div class="buttons"><button type="button" id="mdCancel">Cancel</button><button type="button" id="mdSave" class="primary">Choose a folder</button></div>
+    </div>
+    <div class="buttons"><span id="mdStatus" class="help"></span><button type="button" id="mdOpen">Open a module folder…</button><button value="close">Close</button></div>
+    <input type="file" id="mdFolderInput" webkitdirectory hidden>
   </form>
 </dialog>
 
