@@ -125,7 +125,11 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(301, { Location: `/slicerweb/${url.search}` });
     return res.end();
   }
-  if (!pathname.startsWith("/slicerweb/")) return handler(req, res);
+  if (!pathname.startsWith("/slicerweb/")) {
+    // No dotfiles (.keys, .dev.vars, .git): other sites' pages can read what this server sends
+    if (/(^|\/)\./.test(pathname)) return res.writeHead(404).end();
+    return handler(req, res);
+  }
   if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405).end();
   let rel = pathname.slice("/slicerweb/".length);
   if (rel === "" || rel.endsWith("/")) rel += "index.html";
@@ -138,7 +142,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, () => {
+// Only for this computer, not its network
+server.listen(port, "127.0.0.1", () => {
   console.error(`chat:      http://localhost:${port}/`);
   console.error(`slicerweb: http://localhost:${port}/slicerweb/  (from ${upstream}, cached in ${cacheDir})`);
   if (bundle) console.error(`index:     http://localhost:${port}/bundle  (${path.resolve(bundle)})`);

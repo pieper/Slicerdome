@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 import { Agent, errorQuery } from "../src/agent.js";
-import { RemoteProvider } from "../src/providers.js";
+import { RemoteProvider, REMOTE_PRESETS } from "../src/providers.js";
 import { parseReply, systemWithTools, toolResponses } from "../src/qwen-tools.js";
 
 const TOOLS = [
@@ -95,6 +95,56 @@ test("RemoteProvider streams text and assembles tool calls split across chunks",
   } finally {
     server.close();
   }
+});
+
+test("a fixed preset (free use): the check on a 401, once, then its own sentence as the error", async () => {
+  const requests = [];
+  let verified = 0;
+  let passes = true;
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d)).on("end", () => {
+      requests.push({ headers: req.headers, body: JSON.parse(body) });
+      if (!verified || !passes) return res.writeHead(verified ? 429 : 401).end(verified ? "You have used your free share." : "Check first.");
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "hello" } }], usage: { cost: 0.001 } })}\n\n`);
+    });
+  });
+  await new Promise((r) => server.listen(0, r));
+  REMOTE_PRESETS.test = { fixed: true, openRouter: true, verify: async () => verified++, contextTokens: 5, notice: "n" };
+  try {
+    const p = new RemoteProvider({ id: "test", label: "Free", baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: "", model: "anthropic/m" });
+    assert.deepEqual([p.label, p.openRouter, p.contextTokens, p.notice], ["Free", true, 5, "n"]);
+    const ask = () => p.complete({ messages: [{ role: "user", content: "hi" }], tools: [], instructions: "sys" });
+    const reply = await ask();
+    assert.deepEqual([reply.text, reply.cost, verified, requests.length], ["hello", 0.001, 1, 2]);
+    assert.equal(requests[1].headers.authorization, undefined);
+    assert.deepEqual(requests[1].body.messages[0].content[0].cache_control, { type: "ephemeral" });
+    passes = false;
+    await assert.rejects(ask, { message: "You have used your free share." });
+    assert.equal(verified, 1);
+  } finally {
+    delete REMOTE_PRESETS.test;
+    server.close();
+  }
+});
+
+test("a remote provider with a context limit: old tool results make room for many steps; others are left alone", () => {
+  const run = (provider) => {
+    const agent = new Agent({ provider, tools: [], instructions: "" });
+    for (let i = 0; i < 12; i++) {
+      agent.messages.push({ role: "assistant", content: "", calls: [{ id: `${i}`, name: "run_python", args: { code: "x".repeat(900) } }] });
+      agent.messages.push({ role: "tool", callId: `${i}`, name: "run_python", content: "y".repeat(3000) });
+    }
+    const before = JSON.stringify(agent.messages).length;
+    agent.compact();
+    return { agent, before, after: JSON.stringify(agent.messages).length, removed: agent.messages.filter((m) => m.content.startsWith("[result removed")).length };
+  };
+  const limited = run({ local: false, contextTokens: 20000 }); // room for (14000 - 1500) tokens, and half of that once it is full
+  assert.ok(limited.before / 3 > 12500 && limited.after / 3 <= 6250 + 400, `${limited.before} ${limited.after}`);
+  assert.ok(limited.agent.messages.slice(-4).every((m) => !m.content.startsWith("[result removed")), "the latest two stay");
+  assert.equal(run({ local: false, contextTokens: 90000 }).removed, 0);
+  assert.equal(run({ local: false }).removed, 0);
 });
 
 test("Agent runs tools, refuses exact repeats, and stops on persistent repetition", async () => {

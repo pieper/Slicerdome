@@ -8,11 +8,27 @@
 //   {role: "assistant", content, calls:[{id, name, args}], raw}   raw = the local model's exact reply
 //   {role: "tool", callId, name, content}
 
+import { FREE_URL, verifyVisitor } from "./free.js";
 import { createEngine, LOCAL_MODELS } from "./local-llm.js";
 import { parseReply, systemWithTools, toolResponses } from "./qwen-tools.js";
 
-/** Cloud and self-hosted endpoints that speak the OpenAI chat completions API. */
+/**
+ * Cloud and self-hosted endpoints that speak the OpenAI chat completions API. A fixed one has no
+ * settings: no key, and always this address and model.
+ */
 export const REMOTE_PRESETS = {
+  ...(FREE_URL ? {
+    free: {
+      label: "Free (Claude Haiku)",
+      baseUrl: FREE_URL,
+      model: "anthropic/claude-haiku-5.5",
+      fixed: true,
+      openRouter: true, // the proxy passes requests on to it
+      verify: verifyVisitor, // when the proxy answers 401
+      contextTokens: 90000, // old tool results are removed before the proxy's limit on a request's size
+      notice: "Free use: your messages, the code the model writes and the tool results (search hits, Python output) go through Slicerdome's proxy at Cloudflare to OpenRouter, and from there to Anthropic. Cloudflare also checks that you are not a bot.",
+    },
+  } : {}),
   openrouter: {
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
@@ -147,9 +163,12 @@ export class RemoteProvider {
   /** cfg: {id, label, baseUrl, apiKey, model, authHeader, effort} */
   constructor(cfg) {
     this.cfg = cfg;
-    this.label = `${cfg.label}: ${cfg.model}`;
+    this.preset = REMOTE_PRESETS[cfg.id] ?? {};
+    this.label = this.preset.fixed ? cfg.label : `${cfg.label}: ${cfg.model}`;
+    this.notice = this.preset.notice;
+    this.contextTokens = this.preset.contextTokens;
     this.local = false;
-    this.openRouter = /openrouter\.ai/.test(cfg.baseUrl ?? "");
+    this.openRouter = !!this.preset.openRouter || /openrouter\.ai/.test(cfg.baseUrl ?? "");
   }
 
   toChat(messages, tools, instructions) {
@@ -212,11 +231,17 @@ export class RemoteProvider {
       body.temperature = temperature ?? 0.2;
     }
     const t0 = performance.now();
-    const resp = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, { ...loopback(baseUrl),
+    const post = () => fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, { ...loopback(baseUrl),
       method: "POST", headers: this.headers(), body: JSON.stringify(body), signal,
     });
+    let resp = await post();
+    if (resp.status === 401 && this.preset.verify) {
+      await this.preset.verify(signal);
+      resp = await post();
+    }
     if (!resp.ok) {
       const detail = await resp.text().catch(() => "");
+      if (this.preset.fixed && detail) throw new Error(detail.slice(0, 500)); // our proxy's, written for the visitor
       throw new Error(`${this.cfg.label} answered ${resp.status}: ${detail.slice(0, 500)}`);
     }
     let text = "";

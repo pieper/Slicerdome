@@ -1,0 +1,35 @@
+# Free use of a cheap model: the Cloudflare Worker (see README.md). No secrets in this file:
+# OPENROUTER_KEY, TURNSTILE_SECRET and IP_SALT are set with `wrangler secret put`.
+name = "slicerdome-free"
+main = "worker.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+preview_urls = false
+send_metrics = false
+
+[vars]
+# Pages that can use it, separated by commas (pages of localhost always can)
+ALLOWED_ORIGINS = "https://pieper.github.io"
+# The one free model. With another, change the prices in rules.js, the provider it is limited to
+# there, and the guardrail of the OpenRouter key.
+MODEL = "anthropic/claude-haiku-5.5"
+# Limits in US$: a visitor's for a month, and everyone's for a day and for a month. The last is a
+# little under the limit of the OpenRouter key ($50), so that visitors are told when it is reached.
+CAP_IP = "0.10"
+CAP_DAY = "3"
+CAP_MONTH = "48"
+# Where requests and bot checks go (the tests use a local stand-in)
+UPSTREAM_URL = "https://openrouter.ai/api/v1/chat/completions"
+SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Ledger"]
+
+# Nothing is logged
+[observability]
+enabled = false

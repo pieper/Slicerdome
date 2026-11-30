@@ -35,7 +35,7 @@ function loadSettings() {
   } catch {}
   s.remote ??= {};
   for (const [id, p] of Object.entries(REMOTE_PRESETS)) {
-    const saved = s.remote[id] ?? {};
+    const saved = p.fixed ? {} : s.remote[id] ?? {};
     s.remote[id] = { apiKey: "", authHeader: p.authHeader ?? "bearer", ...saved, baseUrl: saved.baseUrl || p.baseUrl, model: saved.model || p.model };
   }
   s.claude = { apiKey: "", effort: "", ...s.claude };
@@ -46,12 +46,14 @@ function loadSettings() {
   s.localModels ??= false; // models that run in this browser are offered only when turned on in Settings
   s.keepChat ??= true; // the chat is kept in the scene, as a text node saved with it
   s.reviewer ??= ""; // the model that reviews a module's code ("": the chat's model, in a fresh conversation)
+  if (s.reviewer === "remote:free" && !REMOTE_PRESETS.free) s.reviewer = ""; // no longer offered
   s.provider ??= defaultProvider(s);
   return s;
 }
-/** With no model chosen: Claude when there is an Anthropic key, else OpenRouter when there is a key for it. */
+/** With no model chosen: Claude when there is an Anthropic key, else OpenRouter when there is a key for it, else the free model. */
 function defaultProvider(s) {
-  return !s.claude.apiKey && s.remote.openrouter?.apiKey ? "remote:openrouter" : `claude:${DEFAULT_CLAUDE_MODEL}`;
+  if (!s.claude.apiKey && s.remote.openrouter?.apiKey) return "remote:openrouter";
+  return !s.claude.apiKey && REMOTE_PRESETS.free ? "remote:free" : `claude:${DEFAULT_CLAUDE_MODEL}`;
 }
 function saveSettings() {
   try {
@@ -134,7 +136,7 @@ function providerOptions() {
   for (const [id, p] of Object.entries(REMOTE_PRESETS)) {
     const cfg = settings.remote[id];
     const ready = cfg.baseUrl && cfg.model && !/YOUR-RESOURCE/.test(cfg.baseUrl);
-    const opt = new Option(ready ? `${p.label}: ${cfg.model}` : `${p.label} (set up in Settings)`, `remote:${id}`);
+    const opt = new Option(p.fixed ? p.label : ready ? `${p.label}: ${cfg.model}` : `${p.label} (set up in Settings)`, `remote:${id}`);
     remote.append(opt);
   }
   sel.append(remote);
@@ -597,11 +599,11 @@ function newChat() {
 // Welcome note: at the top of the chat until the visitor closes it (remembered in settings). It
 // says where answers come from, or, before there is a key to any provider, how to get one.
 
-/** Whether the selected model can answer: a key for its provider, or a model that runs in this browser. */
+/** Whether the selected model can answer: a key for its provider, the free one, or a model that runs in this browser. */
 function canAnswer() {
   const [kind, id] = settings.provider.split(/:(.*)/s);
   if (kind === "claude") return !!settings.claude.apiKey;
-  if (kind === "remote") return !!settings.remote[id]?.apiKey || /localhost|127\.0\.0\.1/.test(settings.remote[id]?.baseUrl ?? "");
+  if (kind === "remote") return !!REMOTE_PRESETS[id]?.fixed || !!settings.remote[id]?.apiKey || /localhost|127\.0\.0\.1/.test(settings.remote[id]?.baseUrl ?? "");
   return kind === "local" && hasWebGPU();
 }
 
@@ -611,7 +613,12 @@ function welcomeHtml() {
       code and forum, run Python in that Slicer, install Python packages and fetch public data such as the
       Imaging Data Commons, so you can watch what it does and see the code. Drop your own files or DICOM folders on the
       page to load them.</p>`;
-  const main = canAnswer()
+  const main = settings.provider === "remote:free"
+    ? `<p><b>You can start right away, for free</b>, with Claude Haiku: each visitor has a small share every month
+        (10 cents, which was about 80 tasks in our tests), as long as the month's budget for everyone lasts. Your messages go through
+        Slicerdome's proxy at Cloudflare to OpenRouter, and from there to Anthropic. For more, or for other models, add your own
+        key in <b>Settings</b>; signing in with OpenRouter there takes a minute.</p>`
+    : canAnswer()
     ? `<p>Answers currently come from <b>${escapeHtml(currentProvider().label)}</b>. Change it in the menu at the top, or
         find another model with <b>Models</b>.</p>`
     : `<p>To start, get an API key from <b>Anthropic</b> (Claude models), <b>OpenRouter</b> (hundreds of models with one
@@ -652,6 +659,7 @@ function buildRemoteFields() {
   const box = $("remoteFields");
   box.innerHTML = "";
   for (const [id, p] of Object.entries(REMOTE_PRESETS)) {
+    if (p.fixed) continue;
     const cfg = settings.remote[id];
     const fs = document.createElement("fieldset");
     fs.innerHTML = `<legend>${escapeHtml(p.label)} <button type="button" class="help-btn" data-help="${id}" title="How to get a key">?</button></legend><div class="help-panel" data-help-panel="${id}" hidden></div><div class="help">${escapeHtml(p.keyHelp)}</div>
@@ -714,6 +722,7 @@ $("settings").onclick = () => {
   $("reviewer").value = settings.reviewer;
   if ($("reviewer").value !== settings.reviewer) $("reviewer").value = "";
   buildRemoteFields();
+  $("freeNote").hidden = !REMOTE_PRESETS.free;
   for (const panel of $("settingsForm").querySelectorAll("[data-help-panel]")) panel.hidden = true;
   $("settingsDialog").showModal();
 };
@@ -729,6 +738,7 @@ $("settingsForm").addEventListener("click", (ev) => {
 $("settingsDialog").addEventListener("close", () => {
   if ($("settingsDialog").returnValue !== "save") return;
   const hadKey = !!settings.claude.apiKey;
+  const hadOpenRouterKey = !!settings.remote.openrouter.apiKey;
   // Mutate in place: Claude providers hold a reference to this object.
   Object.assign(settings.claude, { apiKey: $("claudeKey").value.trim(), effort: $("claudeEffort").value });
   settings.costLimit = Math.max(0, Number($("costLimit").value) || 0);
@@ -739,6 +749,7 @@ $("settingsDialog").addEventListener("close", () => {
   settings.keepChat = $("keepChat").checked;
   settings.reviewer = $("reviewer").value;
   for (const fs of $("remoteFields").querySelectorAll("fieldset")) settings.remote[fs.dataset.id] = readFieldset(fs);
+  if (!hadOpenRouterKey && settings.remote.openrouter.apiKey && settings.provider === "remote:free") settings.provider = "remote:openrouter";
   settings.localModels = $("localModels").checked;
   // A model that cannot answer (no key yet, or a browser model no longer offered): the default one
   if ((settings.provider.startsWith("local:") && !settings.localModels) || !canAnswer()) settings.provider = defaultProvider(settings);
@@ -903,6 +914,7 @@ $("download").onclick = () => {
 };
 
 if (params.get("provider")) settings.provider = params.get("provider");
+else if (REMOTE_PRESETS.free ? !canAnswer() : settings.provider === "remote:free") settings.provider = defaultProvider(settings);
 providerOptions();
 updateProviderUi();
 showSpend();

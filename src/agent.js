@@ -47,11 +47,19 @@ export class Agent {
     this.onEvent(event);
   }
 
-  /** Keep a local model's transcript inside its context window by blanking old tool results. */
+  /**
+   * Keep the transcript of a local model inside its context window, or that of a provider with a
+   * limit of its own (contextTokens) inside that, by blanking old tool results.
+   */
   compact() {
-    if (!this.provider.local) return;
-    const budget = this.contextTokens * 0.7 - est(this.instructions) - 1500;
-    let total = this.messages.reduce((n, m) => n + est(m.raw ?? m.content), 0);
+    const { local, contextTokens } = this.provider;
+    if (!local && !contextTokens) return;
+    let budget = (contextTokens ?? this.contextTokens) * 0.7 - est(this.instructions) - 1500;
+    // A remote model is sent the calls and the reasoning too
+    const size = (m) => est(local ? m.raw ?? m.content : JSON.stringify(m));
+    let total = this.messages.reduce((n, m) => n + size(m), 0);
+    // A change to old messages costs a remote model its prompt cache: make room for many steps at once
+    if (!local && total > budget) budget /= 2;
     const toolIdx = this.messages.map((m, i) => (m.role === "tool" ? i : -1)).filter((i) => i >= 0).slice(0, -2);
     for (const i of toolIdx) {
       if (total <= budget) break;

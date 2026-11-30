@@ -16,13 +16,15 @@ own files or DICOM folders anywhere on the page to load them into Slicer.
 
 **Try it: <https://pieper.github.io/Slicerdome/>** (Chrome or Edge; Safari 26 works too)
 
-This is an early test. Bring your own key for a model provider: there is no shared account.
+This is an early test. You can start without a key: each visitor has a small free share of Claude
+Haiku every month ([Free use](#free-use)). For more, or for other models, bring your own key.
 
 ## Getting started
 
 1. Open the page. SlicerWeb (about 70 MB) loads on the right, and a welcome note in the chat says
    how to get started, or, once there is a key, which model answers.
-2. Open **Settings** and add a key from Anthropic, OpenRouter, or both. The **?** next to each
+2. Start with **Free (Claude Haiku)**, which needs no key, or open **Settings** and add a key from
+   Anthropic, OpenRouter, or both. The **?** next to each
    provider says how to get one; OpenRouter (hundreds of models with one key) also has a sign-in
    button that makes a key for you.
 3. Pick the model in the menu at the top, or find one with **Models**.
@@ -96,6 +98,20 @@ request once it has cost that much.
 On the forum-style tasks below, a task cost about $0.0015 with Claude Haiku 5.5, $0.017 with
 Sonnet 5.5 and $0.023 with Opus 5.5.
 
+### Free use
+
+Without a key, the page uses **Free (Claude Haiku)**: Claude Haiku 5.5, up to 10 cents a month for
+each visitor (about 80 tasks, at what they cost in our tests) while the month's budget for everyone, about $50,
+lasts; there is also a limit for each day. When a share or the budget is used up, the chat says so and how to go on with
+your own key.
+
+Requests go through a small proxy ([free-proxy/](free-proxy/), a Cloudflare Worker) that holds the
+key, to OpenRouter and on to Anthropic. Before your first free request of a day, Cloudflare checks
+that you are not a bot, which usually shows nothing. The proxy keeps no messages and no addresses. It
+counts use by a keyed hash of your network address that changes every month, so people who
+share an address share its 10 cents. Free use takes text only, and the page removes old tool results
+from a long chat to keep requests under the proxy's size limit. [Its README](free-proxy/README.md) has the limits in full, and how to set one up.
+
 ## Choosing a model
 
 **Models** opens a picker over OpenRouter's models that can call tools. Search by name, maker or
@@ -148,6 +164,8 @@ index.html, src/app.js   page, settings, rendering
 src/agent.js             the agent loop and its instructions (SKILL.md is added to them)
 SKILL.md                 the guide to this Slicer that the model gets (packages, downloads, IDC)
 src/providers.js         LocalProvider (WebLLM) and RemoteProvider (OpenAI chat completions)
+src/free.js              free use: the proxy's address, and the bot check it asks for
+free-proxy/              the proxy of free use, a Cloudflare Worker (not part of the published page)
 src/claude.js            ClaudeProvider (Anthropic Messages API, official SDK, prompt caching)
 src/qwen-tools.js        Qwen3.5's tool-call format for the local models
 src/local-llm.js         WebLLM engine in a Web Worker (src/llm-worker.js), model list

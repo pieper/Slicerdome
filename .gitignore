@@ -4,6 +4,8 @@ index-bundle.tar.gz
 slicerweb/
 _site/
 
+.keys
+
 # Eval outputs, Chrome profiles, logs
 *.log
 results*.json
@@ -13,6 +15,10 @@ chrome-*/
 .env
 *.key
 *-key
+.dev.vars*
+
+# wrangler (free-proxy): its local state
+.wrangler/
 
 node_modules/
 .DS_Store

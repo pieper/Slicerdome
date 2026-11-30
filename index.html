@@ -50,6 +50,7 @@
   .msg.user { align-self: flex-end; background: var(--user-bg); padding: 8px 12px; border-radius: 12px 12px 2px 12px; max-width: 90%; white-space: pre-wrap; }
   .msg.assistant p { margin: 0 0 6px; }
   .msg.error { color: var(--err); }
+  .bot-check { position: fixed; left: 16px; bottom: 16px; z-index: 10; } /* empty unless it needs a click */
   .msg.welcome { background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
   .msg.welcome h2 { font-size: 15px; margin: 0 0 6px; }
   .msg.welcome p { margin: 0 0 6px; }
@@ -221,6 +222,7 @@
 <dialog id="settingsDialog">
   <form method="dialog" id="settingsForm">
     <h2>Settings</h2>
+    <p class="help" id="freeNote" hidden>Without a key, <b>Free (Claude Haiku)</b> in the model menu gives each visitor up to 10 cents of use a month, while the month's budget for everyone lasts. For more, or for other models, add a key here.</p>
     <fieldset>
       <legend>Claude (Anthropic) <button type="button" class="help-btn" data-help="claude" title="How to get a key">?</button></legend>
       <div class="help-panel" data-help-panel="claude" hidden></div>
