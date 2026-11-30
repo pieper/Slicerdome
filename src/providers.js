@@ -25,7 +25,7 @@ export const REMOTE_PRESETS = {
       fixed: true,
       openRouter: true, // the proxy passes requests on to it
       verify: verifyVisitor, // when the proxy answers 401
-      contextTokens: 90000, // old tool results are removed before the proxy's limit on a request's size
+      contextTokens: 26000, // old tool results are removed before the proxy's limit on a request's size
       notice: "Free use: your messages, the code the model writes and the tool results (search hits, Python output) go through Slicerdome's proxy at Cloudflare to OpenRouter, and from there to Anthropic. Cloudflare also checks that you are not a bot.",
     },
   } : {}),

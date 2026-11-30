@@ -91,6 +91,25 @@
   .md-row .md-name { font-weight: 600; }
   .md-row .md-meta { color: var(--muted); font-size: 12px; margin-right: auto; }
   .md-row .md-loaded { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+  .dt-list { max-height: 50vh; overflow: auto; }
+  .dt-path { font-size: 13px; margin: 0 0 4px; }
+  .dt-path button, .dt-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+  .dt-entry { padding: 4px 10px; }
+  .dt-link { font-weight: 600; }
+  .dt-file { overflow-wrap: anywhere; }
+  dialog.wide { width: min(860px, calc(100vw - 32px)); }
+  #help { font-weight: 700; border-radius: 999px; min-width: 28px; padding-left: 0; padding-right: 0; }
+  .hp-body { max-height: 70vh; overflow: auto; padding-right: 8px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
+  .hp-body h1 { font-size: 20px; margin: 0 0 8px; }
+  .hp-body h2 { font-size: 16px; margin: 18px 0 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .hp-body h3 { font-size: 14px; margin: 14px 0 4px; }
+  .hp-body p, .hp-body ul, .hp-body ol { margin: 0 0 8px; }
+  .hp-body ul, .hp-body ol { padding-left: 22px; }
+  .hp-body table { border-collapse: collapse; margin: 0 0 10px; width: 100%; }
+  .hp-body th, .hp-body td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  .hp-body code { font-size: 12.5px; }
+  .tm-list { margin: 0 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+  .tm-list li { margin: 0 0 6px; }
   .md-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
   .md-warning { border: 1px solid #c77; border-radius: 8px; padding: 8px 10px; margin: 0 0 12px; background: color-mix(in srgb, #c77 12%, transparent); font-size: 13px; }
   .md-warning p { margin: 0 0 8px; }
@@ -193,8 +212,10 @@
   <button id="load" title="Download and start the local model">Load model</button>
   <button id="models" title="Find and pick a model from OpenRouter">Models</button>
   <button id="bench" title="Scores, time, steps and cost of the models tested on Slicer tasks">Benchmarks</button>
+  <button id="data" title="Folders of your computer shared with this page: browse them and load scenes and files into Slicer">Data</button>
   <button id="modules" title="Scripted modules kept in this browser: load them, have a model review them, save them to your computer">Modules</button>
   <button id="settings">Settings</button>
+  <button id="help" title="Help: what Slicerdome is for and how to use it" aria-label="Help">?</button>
   <span id="status">Starting…</span>
   <span id="spend" role="img" aria-label="Spent this session: $0" title="Money spent on model calls since this tab was opened"><us-cash id="spendCash" size="22" amount="0"></us-cash><span id="spendAmount">$0.00</span></span>
 </header>
@@ -326,6 +347,45 @@
     </div>
     <div class="buttons"><span id="mdStatus" class="help"></span><button type="button" id="mdOpen">Open a module folder…</button><button value="close">Close</button></div>
     <input type="file" id="mdFolderInput" webkitdirectory hidden>
+  </form>
+</dialog>
+
+<dialog id="dataDialog">
+  <form method="dialog">
+    <h2>Data</h2>
+    <p class="help">Folders of your computer that you share with this page, to browse and to load scenes and files from. The browser
+      remembers them for this site and asks you again in a later visit before the page reads one. What you load goes into Slicer,
+      which runs in this browser. A model you chat with is sent what its tools return about the loaded data.</p>
+    <div id="dtPath" class="dt-path" hidden></div>
+    <div id="dtList" class="md-list dt-list"></div>
+    <div class="buttons"><span id="dtStatus" class="help"></span>
+      <button type="button" id="dtShare">Share a folder…</button>
+      <span id="dtOnce" hidden><button type="button" id="dtFiles">Choose files…</button> <button type="button" id="dtFolder">Choose a folder…</button></span>
+      <button value="close">Close</button></div>
+    <input type="file" id="dtFilesInput" multiple hidden>
+    <input type="file" id="dtFolderInput" webkitdirectory hidden>
+  </form>
+</dialog>
+
+<dialog id="helpDialog" class="wide">
+  <form method="dialog">
+    <div id="hpBody" class="hp-body" tabindex="0"></div>
+    <div class="buttons"><span class="help"><a href="https://github.com/pieper/Slicerdome" target="_blank" rel="noopener">Source on GitHub</a> ·
+      <a href="./help.html" target="_blank" rel="noopener">Open in a tab</a> · <a href="./docs/help.md" target="_blank" rel="noopener">As Markdown</a></span>
+      <button value="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="termsDialog" aria-labelledby="tmTitle">
+  <form method="dialog">
+    <h2 id="tmTitle">Before you start</h2>
+    <ul class="tm-list">
+      <li><strong>Slicerdome is an experiment.</strong> It can change, break or go away without notice.</li>
+      <li><strong>It is not for clinical use.</strong> It is not a medical device, and nothing here is for diagnosis, treatment or any other decision about a patient.</li>
+      <li><strong>You use it at your own risk.</strong> It comes as it is, without any warranty, and we take no responsibility for what you do on the site or for what comes of it.</li>
+      <li><strong>We may record anonymized data about how the site is used.</strong></li>
+    </ul>
+    <div class="buttons"><button id="tmAccept" value="accept" class="primary">I understand</button></div>
   </form>
 </dialog>
 

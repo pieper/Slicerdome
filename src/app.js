@@ -15,6 +15,8 @@ import { SlicerBridge } from "./slicer.js";
 import { watchDrops } from "./drop.js";
 import { makeRetriever, makeTools } from "./tools.js";
 import { setupModules } from "./modules.js";
+import { setupData } from "./data.js";
+import { markdown } from "./markdown.js";
 
 defineUsCash(); // <us-cash> in the toolbar
 
@@ -815,6 +817,52 @@ async function dropFiles(files, error) {
 }
 
 setupModules({ $, slicer, escapeHtml, review: reviewModule });
+setupData({
+  $, slicer, escapeHtml, loadFiles: (files) => dropFiles(files),
+  say: (html) => addEl("assistant", `<div class="meta">${html}</div>`), sayError: (html) => addEl("error", html),
+});
+
+// Help: docs/help.md, which is also on the site and in the repository as it is
+$("help").onclick = async () => {
+  const body = $("hpBody");
+  $("helpDialog").showModal();
+  if (body.dataset.loaded) return;
+  body.textContent = "Loading…";
+  try {
+    const r = await fetch("./docs/help.md");
+    if (!r.ok) throw new Error(`${r.status}`);
+    body.innerHTML = markdown(await r.text());
+    body.dataset.loaded = "1";
+    body.scrollTop = 0;
+  } catch (e) {
+    body.innerHTML = `The help could not be loaded (${escapeHtml(String(e.message ?? e))}). It is also at <a href="https://github.com/pieper/Slicerdome/blob/main/docs/help.md" target="_blank" rel="noopener">github.com/pieper/Slicerdome</a>.`;
+  }
+};
+// Links to a part of the help scroll inside the dialog
+$("hpBody").addEventListener("click", (ev) => {
+  const id = ev.target.closest("a")?.getAttribute("href")?.match(/^#(.+)/)?.[1];
+  if (!id) return;
+  ev.preventDefault();
+  document.getElementById(id)?.scrollIntoView();
+});
+
+// Once in a browser, before anything else: what this site is, and is not
+const ACCEPTED_KEY = "slicerChat.accepted";
+const TERMS = "1"; // a new number shows the notice again
+(() => {
+  try {
+    if (localStorage.getItem(ACCEPTED_KEY) === TERMS) return;
+  } catch {} // no storage: shown at each visit
+  const dialog = $("termsDialog");
+  dialog.addEventListener("cancel", (e) => e.preventDefault()); // not closed with Esc
+  dialog.addEventListener("close", () => {
+    if (dialog.returnValue !== "accept") return dialog.showModal();
+    try {
+      localStorage.setItem(ACCEPTED_KEY, TERMS);
+    } catch {}
+  });
+  dialog.showModal();
+})();
 
 const dropHandlers = { onHover: dropHover, onFiles: dropFiles };
 watchDrops(window, dropHandlers);

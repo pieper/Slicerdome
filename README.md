@@ -16,12 +16,17 @@ own files or DICOM folders anywhere on the page to load them into Slicer.
 
 **Try it: <https://pieper.github.io/Slicerdome/>** (Chrome or Edge; Safari 26 works too)
 
+**Help:** [what it is for and how to use each part](docs/help.md), also on the site as a
+[page](https://pieper.github.io/Slicerdome/help.html) and behind the **?** at the top.
+
 This is an early test. You can start without a key: each visitor has a small free share of Claude
 Haiku every month ([Free use](#free-use)). For more, or for other models, bring your own key.
 
 ## Getting started
 
-1. Open the page. SlicerWeb (about 70 MB) loads on the right, and a welcome note in the chat says
+1. Open the page. The first time, it says what the site is (an experiment, not for clinical use,
+   used at your own risk, and that anonymized usage data may be recorded) and waits for
+   **I understand**. SlicerWeb (about 70 MB) loads on the right, and a welcome note in the chat says
    how to get started, or, once there is a key, which model answers.
 2. Start with **Free (Claude Haiku)**, which needs no key, or open **Settings** and add a key from
    Anthropic, OpenRouter, or both. The **?** next to each
@@ -49,6 +54,11 @@ they are off unless turned on in Settings → **Models in this browser** (see be
   folder from your disk and saves back to it, writing only what changed; Save scene also saves as a
   new file or folder. The page remembers the place, and asks again for permission to write there
   after a reload. Other browsers load with the file picker and save as a download.
+- **Data**: share folders of your computer with the page (**Data** at the top; Chrome and Edge),
+  browse them, and load scenes and files from them into Slicer. The browser remembers the folders
+  for this site and asks again in a later visit before the page reads one. A scene opened this
+  way is saved back to where it came from. In other browsers, files and folders can be chosen to
+  load once, or dropped on the page.
 - **Modules**: ask the model for a scripted module and it writes one as desktop Slicer has them,
   kept in this browser's storage (a folder each) and loaded into Slicer. **Modules** at the top
   lists them: load, delete, open a module's folder from your computer, or save one to your
@@ -172,7 +182,11 @@ src/local-llm.js         WebLLM engine in a Web Worker (src/llm-worker.js), mode
 src/tools.js             search / read_file / run_python, and the example retriever
 src/slicer.js            SlicerBridge: runs Python in SlicerWeb (installing missing packages),
                          scene summary, reset, loading dropped files
+docs/help.md             the help: shown by the ? at the top and by help.html, and readable as it is
+help.html                the help as a page of its own
+src/markdown.js          the small Markdown renderer for the help
 src/drop.js              takes files and folders dropped anywhere on the page
+src/data.js              the Data dialog: shared folders, browsing them, loading from them
 src/models.js            the model picker (OpenRouter's model list)
 src/scores.js            the dashboard of a model's results on the Slicer tasks (bench/scores.json)
 src/bench.js             the Benchmarks dialog: all tested models as a sortable table or a chart

@@ -69,10 +69,12 @@ test("requests that are not well formed are refused, not failed on", () => {
   for (const tools of [[null], [{ type: "function" }], [{ type: "function", function: { name: 1 } }]]) assert.throws(() => build({ tools }), { status: 400 });
 });
 
-test("the estimate: one to two cents, and below the long-prompt price at the largest size", () => {
-  assert.equal(estimate(0), 8000);
-  assert.ok(estimate(MAX_BYTES) > 18000 && estimate(MAX_BYTES) < 20000, String(estimate(MAX_BYTES)));
-  assert.ok(MAX_BYTES / 3 < 100_000);
+test("the estimate is the most a request can cost: a token a byte, and never the long-prompt price", () => {
+  assert.equal(estimate(0), 8125);
+  assert.ok(estimate(MAX_BYTES) > 19000 && estimate(MAX_BYTES) < 20000, String(estimate(MAX_BYTES)));
+  assert.ok(MAX_BYTES + 1000 < 100_000);
+  // "7 3 9 1 ..." has a token a byte (counted with Anthropic's token counter): 0.125 millionths each
+  assert.ok(estimate(60_000) >= 60_000 * 0.125 + MAX_TOKENS * 0.5);
 });
 
 const bytes = (s) => new TextEncoder().encode(s);

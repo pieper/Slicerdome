@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slicerdome help</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --accent: #2a6fdb; }
+  body { font: 15px/1.55 system-ui, sans-serif; max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 26px; margin: 0 0 10px; }
+  h2 { font-size: 19px; margin: 28px 0 8px; border-top: 1px solid var(--line); padding-top: 16px; }
+  h3 { font-size: 16px; margin: 18px 0 6px; }
+  a { color: var(--accent); }
+  table { border-collapse: collapse; margin: 0 0 12px; width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; vertical-align: top; }
+  ul, ol { padding-left: 24px; }
+  nav { font-size: 13px; margin: 0 0 18px; }
+</style>
+</head>
+<body>
+<nav><a href="./">← Slicerdome</a> · <a href="https://github.com/pieper/Slicerdome">Source on GitHub</a> · <a href="./docs/help.md">As Markdown</a></nav>
+<main id="body">Loading…</main>
+<script type="module">
+  import { markdown } from "./src/markdown.js";
+  const body = document.getElementById("body");
+  try {
+    const r = await fetch("./docs/help.md");
+    if (!r.ok) throw new Error(r.status);
+    body.innerHTML = markdown(await r.text());
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  } catch (e) {
+    body.textContent = "The help could not be loaded. It is also at https://github.com/pieper/Slicerdome/blob/main/docs/help.md";
+  }
+</script>
+</body>
+</html>

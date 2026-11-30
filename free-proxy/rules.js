@@ -1,8 +1,13 @@
 // The rules of free use, as plain functions (test/free-proxy.test.mjs): what is passed on to
 // OpenRouter, the most a request is expected to cost, what it did cost, and who a visitor is.
 
-/** Largest request, in bytes: about 87,000 tokens. Haiku costs five times as much from 100,000. */
-export const MAX_BYTES = 256 * 1024;
+/**
+ * Largest request, in bytes. A token is at least a byte ("7 3 9 1" is one a byte), so a request has
+ * under 100,000 tokens whatever is in it: from there Haiku costs five times as much.
+ */
+export const MAX_BYTES = 90 * 1024;
+/** Tokens a request can have beyond its bytes: what the provider adds for tools (measured: 324). */
+const EXTRA_TOKENS = 1000;
 /** Longest reply, in tokens, its reasoning included. */
 export const MAX_TOKENS = 16000;
 /** US$ per million tokens (so millionths of a dollar per token) of Claude Haiku 5.5: input at its dearest, when it is written to the cache. */
@@ -107,12 +112,14 @@ export function buildBody(json, { model, visitor }) {
 }
 
 /**
- * What to charge a request of so many bytes before it is sent, in millionths of a dollar: all of it
- * new to the cache, and the longest reply. Three bytes a token is generous for English and code.
- * Text made up to have more tokens can cost more; what it did cost is charged when the reply ends.
+ * What to charge a request of so many bytes before it is sent, in millionths of a dollar. It is the
+ * most the request can cost: a token for every byte, all of them new to the cache, and the longest
+ * reply. So what the ledger has charged is never less than what was spent, also for replies that
+ * are stopped. Ordinary text has about three bytes a token; what it did cost is charged when the
+ * reply ends.
  */
 export function estimate(bytes) {
-  return Math.ceil((bytes / 3) * PRICE.input + MAX_TOKENS * PRICE.output);
+  return Math.ceil((bytes + EXTRA_TOKENS) * PRICE.input + MAX_TOKENS * PRICE.output);
 }
 
 /**

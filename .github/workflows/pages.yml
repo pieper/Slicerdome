@@ -38,7 +38,7 @@ jobs:
       - name: The page
         run: |
           mkdir _site
-          cp -r index.html SKILL.md src static-index bench LICENSE README.md _site/
+          cp -r index.html help.html docs SKILL.md src static-index bench LICENSE README.md _site/
 
       - name: The compiled part of SlicerWeb, from its published site
         run: |

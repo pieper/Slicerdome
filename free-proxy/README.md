@@ -8,8 +8,9 @@ requests on with it. It is not part of the published page.
 ## What holds the spending
 
 1. **OpenRouter**: the key has a limit of $50 that resets every month, a guardrail that allows only
-   this model, and an account without automatic top-up. This is the firm limit: it holds whatever
-   happens in the Worker. (OpenRouter does not say whether the last request can go a little over.)
+   this model, and an account without automatic top-up. It holds whatever happens in the Worker,
+   and if the key gets out. (OpenRouter does not say whether requests that run at the same time can
+   go over it. What is certain is the credit in the account: keep no more there than may be lost.)
 2. **The Worker** shares that out, and says in a sentence what to do when there is no more:
 
    | Limit (`wrangler.toml`) | US$ |
@@ -18,16 +19,15 @@ requests on with it. It is not part of the published page.
    | `CAP_DAY`: everyone, per day (UTC) | 3 |
    | `CAP_MONTH`: everyone, per calendar month | 48 |
 
-   - A request is charged an estimate before it is sent, about 1 to 2 cents: all of its text new to
-     the cache, and the longest reply. When the reply ends, that becomes what OpenRouter says it
-     cost, usually around a tenth of a cent. A request must fit under each limit with its estimate, so
-     a visitor's share ends 1 or 2 cents early.
-   - A reply that is stopped or breaks off stays charged at the estimate. A request OpenRouter
-     refuses is not charged.
+   - A request is charged the most it can cost before it is sent, 1 to 2 cents: a token for every
+     byte of it, all new to the cache, and the longest reply. When the reply ends, that becomes what
+     OpenRouter says it cost, usually around a tenth of a cent. A request must fit under each limit
+     with that charge, so a visitor's share ends 1 or 2 cents early.
+   - A reply that is stopped or breaks off stays charged in full. A request OpenRouter refuses is
+     not charged.
    - At most two requests of a visitor run at a time.
-   - The estimate takes three bytes a token, which is generous for English and code. Text made up to have
-     more tokens can cost more than its estimate. The difference is charged when the reply ends,
-     so requests that run at the same time can pass a limit of the Worker, but not the key's.
+   - So what the Worker has charged is never less than what was spent, whatever a request has in
+     it and however many are sent at once: the limits above hold by themselves.
 
 3. **Cloudflare's free plan** has no charge for going over it: after 100,000 requests in a day the
    Worker answers with errors until midnight UTC.
@@ -42,8 +42,10 @@ requests on with it. It is not part of the published page.
   (exactly this one), text messages, the page's function tools, 5-minute cache marks and the temperature. The
   Worker sets the rest: replies of up to 16,000 tokens, streamed, from Anthropic itself, by a provider that does not
   collect data. Images, files, web search, other models and provider choices do not get through.
-- **Requests of up to 256 KB**, about 87,000 tokens: from 100,000, Haiku costs five times as much.
-  The page removes old tool results from a long chat before it gets there.
+- **Requests of up to 90 KB.** Haiku costs five times as much from 100,000 tokens, and text can be
+  made up to have a token a byte, so this is what keeps every request under that. Ordinary chats
+  have about three bytes a token (30,000 tokens). The page removes old tool results from a long
+  chat before it gets there.
 
 ## Privacy
 
