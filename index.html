@@ -110,6 +110,15 @@
   .hp-body code { font-size: 12.5px; }
   .tm-list { margin: 0 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; }
   .tm-list li { margin: 0 0 6px; }
+  .tm-again { margin-right: auto; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .dt-save input[type=text] { flex: 1; min-width: 8em; }
+  .dt-write { font-size: 13px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #dataDialog .buttons button { white-space: nowrap; }
+  #mic { padding-left: 8px; padding-right: 8px; line-height: 0; }
+  #mic svg { width: 16px; height: 16px; }
+  #mic[aria-pressed=true] { background: #c62828; border-color: #c62828; color: #fff; animation: mic-on 1.6s ease-in-out infinite; }
+  @keyframes mic-on { 50% { opacity: .6; } }
+  @media (prefers-reduced-motion: reduce) { #mic[aria-pressed=true] { animation: none; } }
   .md-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
   .md-warning { border: 1px solid #c77; border-radius: 8px; padding: 8px 10px; margin: 0 0 12px; background: color-mix(in srgb, #c77 12%, transparent); font-size: 13px; }
   .md-warning p { margin: 0 0 8px; }
@@ -230,6 +239,8 @@
         <button id="download" title="Save this conversation, with tool calls and timings, as JSON">Save transcript</button>
         <span class="spacer"></span>
         <button id="stop" disabled>Stop</button>
+        <button id="mic" type="button" hidden aria-pressed="false" aria-label="Talk to the model" title="Talk: what you say is written in the box and sent when you pause. Press again to stop listening">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
         <button id="send" class="primary">Send</button>
       </div>
     </div>
@@ -353,12 +364,16 @@
 <dialog id="dataDialog">
   <form method="dialog">
     <h2>Data</h2>
-    <p class="help">Folders of your computer that you share with this page, to browse and to load scenes and files from. The browser
-      remembers them for this site and asks you again in a later visit before the page reads one. What you load goes into Slicer,
-      which runs in this browser. A model you chat with is sent what its tools return about the loaded data.</p>
+    <p class="help">Folders of your computer that you share with this page, to browse, to load scenes and files from and, if you
+      allow it, to save scenes in. The browser remembers them for this site and asks you again in a later visit before the page
+      uses one. What you load goes into Slicer, which runs in this browser. A model you chat with is sent what its tools return
+      about the loaded data.</p>
+    <p class="help" id="dtAdvice">A model's code changes the scene in Slicer, and saving then writes those changes to the folder. If that
+      worries you for your source data, share that folder for reading only, and share another one for saving.</p>
     <div id="dtPath" class="dt-path" hidden></div>
     <div id="dtList" class="md-list dt-list"></div>
     <div class="buttons"><span id="dtStatus" class="help"></span>
+      <label class="dt-write" id="dtWriteLabel" title="The page may then also write to the folder: scenes are saved there"><input type="checkbox" id="dtWrite"> for saving too</label>
       <button type="button" id="dtShare">Share a folder…</button>
       <span id="dtOnce" hidden><button type="button" id="dtFiles">Choose files…</button> <button type="button" id="dtFolder">Choose a folder…</button></span>
       <button value="close">Close</button></div>
@@ -384,8 +399,12 @@
       <li><strong>It is not for clinical use.</strong> It is not a medical device, and nothing here is for diagnosis, treatment or any other decision about a patient.</li>
       <li><strong>You use it at your own risk.</strong> It comes as it is, without any warranty, and we take no responsibility for what you do on the site or for what comes of it.</li>
       <li><strong>We may record anonymized data about how the site is used.</strong></li>
+      <li><strong>Other services see what you do here, and may record it.</strong> What you write, the model's code and what it reads
+        of your data go to the model service you chat with. The services that deliver the page, its downloads and, if you use the
+        microphone, speech recognition see your requests to them.</li>
     </ul>
-    <div class="buttons"><button id="tmAccept" value="accept" class="primary">I understand</button></div>
+    <div class="buttons"><label class="tm-again"><input type="checkbox" id="tmAgain"> Don't show me this again</label>
+      <button id="tmAccept" value="accept" class="primary">I understand</button></div>
   </form>
 </dialog>
 

@@ -16,6 +16,7 @@ import { watchDrops } from "./drop.js";
 import { makeRetriever, makeTools } from "./tools.js";
 import { setupModules } from "./modules.js";
 import { setupData } from "./data.js";
+import { setupVoice } from "./voice.js";
 import { markdown } from "./markdown.js";
 
 defineUsCash(); // <us-cash> in the toolbar
@@ -822,6 +823,11 @@ setupData({
   say: (html) => addEl("assistant", `<div class="meta">${html}</div>`), sayError: (html) => addEl("error", html),
 });
 
+setupVoice({
+  $, send: () => send(), busy: () => !!running || dropping,
+  say: (html) => addEl("assistant", `<div class="meta">${html}</div>`), sayError: (html) => addEl("error", html),
+});
+
 // Help: docs/help.md, which is also on the site and in the repository as it is
 $("help").onclick = async () => {
   const body = $("hpBody");
@@ -846,9 +852,9 @@ $("hpBody").addEventListener("click", (ev) => {
   document.getElementById(id)?.scrollIntoView();
 });
 
-// Once in a browser, before anything else: what this site is, and is not
+// At each visit, until the visitor asks not to see it again: what this site is, and is not
 const ACCEPTED_KEY = "slicerChat.accepted";
-const TERMS = "1"; // a new number shows the notice again
+const TERMS = "2"; // a new number shows the notice again
 (() => {
   try {
     if (localStorage.getItem(ACCEPTED_KEY) === TERMS) return;
@@ -857,6 +863,7 @@ const TERMS = "1"; // a new number shows the notice again
   dialog.addEventListener("cancel", (e) => e.preventDefault()); // not closed with Esc
   dialog.addEventListener("close", () => {
     if (dialog.returnValue !== "accept") return dialog.showModal();
+    if (!$("tmAgain").checked) return; // shown again at the next visit
     try {
       localStorage.setItem(ACCEPTED_KEY, TERMS);
     } catch {}

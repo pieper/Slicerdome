@@ -42,7 +42,7 @@ Models make mistakes. Check numbers that matter, and read the code before you tr
 | **Load model** | Shown for models that run in this browser: downloads and starts the chosen one. |
 | **Models** | Search OpenRouter's models that can use tools, and pick one. Needs an OpenRouter key. |
 | **Benchmarks** | How the models we tested did on Slicer tasks: score, time, steps and cost. |
-| **Data** | Folders of your computer shared with the page: browse them, load scenes and files. |
+| **Data** | Folders of your computer shared with the page: browse them, load scenes and files, save scenes. |
 | **Modules** | Scripted modules kept in this browser: load, review, save to your computer, delete. |
 | **Settings** | Keys, the reviewer model, the cost limit and other options. |
 | **?** | This help. |
@@ -50,6 +50,13 @@ Models make mistakes. Check numbers that matter, and read the code before you tr
 
 ## The chat
 
+- **The microphone** beside Send lets you talk instead of typing. While it is on (red), what you
+  say is written in the message box and sent when you pause for a moment; what you say while the
+  model is working waits in the box and is sent when it has finished. Press it again to stop
+  listening. Chrome and Edge recognize speech on your computer once they have fetched what they
+  need for your language; until then, and in Safari, the browser sends the sound to its own speech
+  service (Google's, Microsoft's or Apple's). Firefox has no speech recognition, so it shows no
+  microphone.
 - **Send** sends your request. The model answers in steps: each step can search, read a file or
   run Python in Slicer. Each tool call is shown, with its code and its result; click one to open it.
 - **Stop** ends the current request. What Slicer has done so far stays.
@@ -87,13 +94,22 @@ browser, not uploaded. What a model learns about them is what its code prints.
   segmentations, markups, MRB scenes, or a folder of DICOM files (sorted into series, one volume
   each). The chat lists what was loaded.
 - **Data** (Chrome and Edge):
-  1. Press **Share a folder…** and choose a folder. The browser remembers it for this site.
+  1. Press **Share a folder…** and choose a folder. The browser remembers it for this site. Tick
+     **for saving too** first if the page may also write to the folder; **Allow saving** and
+     **Make read only** change that later.
   2. Press **Browse** to look inside. In a later visit the browser first asks whether the page
-     may read the folder again.
+     may use the folder again.
   3. Press **Load** beside a file, **Open scene** beside an `.mrb` or `.mrml` file, or **Load all
      of this folder** for a DICOM study. A folder with one `.mrml` file is a scene folder: **Open
      this scene** loads it.
-  4. **Stop sharing** takes a folder off the list. Nothing on your computer is deleted.
+  4. In a folder shared for saving, **Save the scene here as** saves what is in Slicer now, as a
+     new scene folder or as one `.mrb` file. In a scene folder, **Save the scene here** saves over it.
+  5. **Stop sharing** takes a folder off the list. Nothing on your computer is deleted.
+
+  A model's code changes the scene in Slicer, and saving then writes those changes to the folder
+  the scene is saved in. If that worries you for your source data, share that folder for reading
+  only and share a second folder for saving. The browser asks you before the page writes to a
+  folder shared for reading only.
 
   In Firefox and Safari, **Data** offers **Choose files…** and **Choose a folder…** to load once.
 - **Ask the model** to fetch public data, such as Slicer's sample data or a series from the
@@ -133,6 +149,10 @@ A notice above the chat always says where. In short:
 | A model in this browser | Nowhere. These models are much weaker, and off unless turned on in Settings |
 
 Searches of Slicer's code and forum read a public index and send nothing about you.
+
+Other services see your requests to them, and may record them: GitHub, which delivers the page;
+the sites that data and packages are downloaded from; and, when the microphone is on and the
+browser does not recognize speech on your computer, the browser's speech service.
 
 ## When something goes wrong
 

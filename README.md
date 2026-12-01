@@ -24,9 +24,10 @@ Haiku every month ([Free use](#free-use)). For more, or for other models, bring 
 
 ## Getting started
 
-1. Open the page. The first time, it says what the site is (an experiment, not for clinical use,
-   used at your own risk, and that anonymized usage data may be recorded) and waits for
-   **I understand**. SlicerWeb (about 70 MB) loads on the right, and a welcome note in the chat says
+1. Open the page. It says what the site is (an experiment, not for clinical use, used at your own
+   risk, that anonymized usage data may be recorded, and that other services see what you do and
+   may record it) and waits for **I understand**; tick **Don't show me this again** to skip it in
+   later visits. SlicerWeb (about 70 MB) loads on the right, and a welcome note in the chat says
    how to get started, or, once there is a key, which model answers.
 2. Start with **Free (Claude Haiku)**, which needs no key, or open **Settings** and add a key from
    Anthropic, OpenRouter, or both. The **?** next to each
@@ -55,7 +56,9 @@ they are off unless turned on in Settings → **Models in this browser** (see be
   new file or folder. The page remembers the place, and asks again for permission to write there
   after a reload. Other browsers load with the file picker and save as a download.
 - **Data**: share folders of your computer with the page (**Data** at the top; Chrome and Edge),
-  browse them, and load scenes and files from them into Slicer. The browser remembers the folders
+  browse them, and load scenes and files from them into Slicer. A folder shared **for saving too**
+  can also have the scene saved into it; share source data for reading only and save elsewhere
+  if you do not want a model's changes written over it. The browser remembers the folders
   for this site and asks again in a later visit before the page reads one. A scene opened this
   way is saved back to where it came from. In other browsers, files and folders can be chosen to
   load once, or dropped on the page.
@@ -186,7 +189,8 @@ docs/help.md             the help: shown by the ? at the top and by help.html, a
 help.html                the help as a page of its own
 src/markdown.js          the small Markdown renderer for the help
 src/drop.js              takes files and folders dropped anywhere on the page
-src/data.js              the Data dialog: shared folders, browsing them, loading from them
+src/data.js              the Data dialog: shared folders, browsing them, loading from them, saving to them
+src/voice.js             the microphone beside Send: the browser's speech recognition, sent at a pause
 src/models.js            the model picker (OpenRouter's model list)
 src/scores.js            the dashboard of a model's results on the Slicer tasks (bench/scores.json)
 src/bench.js             the Benchmarks dialog: all tested models as a sortable table or a chart
